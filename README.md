@@ -78,6 +78,15 @@ Envía un ID token obtenido al iniciar sesión con Google en Firebase en el enca
 `Authorization: Bearer <ID_TOKEN>`. La primera petición válida registra al usuario
 en Django y devuelve su ID, nombre y correo.
 
+### Conectar el frontend a la API
+
+En desarrollo Django permite peticiones desde Vite en `http://localhost:5173`
+y `http://127.0.0.1:5173` mientras `DEBUG=True`.
+En Render, agrega `CORS_ALLOWED_ORIGINS` en **Environment** con el origen real
+del frontend, por ejemplo `https://tu-frontend.vercel.app`. Incluye `https://`
+y omite la ruta y la barra final. Si necesitas varios orígenes, sepáralos con comas.
+La configuración se aplica a las rutas bajo `/api/`.
+
 Desde tu Codespace:
 
 ```bash

@@ -27,6 +27,15 @@ DEBUG = os.environ.get("DEBUG", "False" if EN_RENDER else "True") == "True"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = []
 
+CORS_URLS_REGEX = r"^/api/"
+CORS_ALLOWED_ORIGINS = [
+    origen.strip()
+    for origen in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origen.strip()
+]
+if DEBUG and not EN_RENDER:
+    CORS_ALLOWED_ORIGINS += ["http://localhost:5173", "http://127.0.0.1:5173"]
+
 # Render: el dominio público llega en RENDER_EXTERNAL_HOSTNAME
 render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
 if render_host:
@@ -58,12 +67,14 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Terceros
     "rest_framework",
+    "corsheaders",
     "django_filters",
     "drf_spectacular",
     "eventos",
 ]
 
 MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
