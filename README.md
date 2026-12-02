@@ -68,6 +68,16 @@ Cada `git push` a `main` vuelve a desplegar.
 
 ## 5. Verifica tu API
 
+Para probar `GET /api/yo/`, configura `FIREBASE_PROJECT_ID` con el ID del proyecto
+de Firebase y `GOOGLE_APPLICATION_CREDENTIALS` con la ruta al archivo de credenciales
+de la cuenta de servicio. Exporta ambas variables antes de iniciar Django.
+En Render, configura las variables en el servicio y apunta la segunda al archivo
+secreto de Render. Guarda las credenciales fuera del repositorio.
+
+Envía un ID token obtenido al iniciar sesión con Google en Firebase en el encabezado
+`Authorization: Bearer <ID_TOKEN>`. La primera petición válida registra al usuario
+en Django y devuelve su ID, nombre y correo.
+
 Desde tu Codespace:
 
 ```bash
