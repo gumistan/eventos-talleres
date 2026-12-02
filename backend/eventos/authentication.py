@@ -1,3 +1,5 @@
+import logging
+import os
 from hashlib import sha256
 from threading import Lock
 
@@ -17,11 +19,13 @@ class FirebaseNoDisponible(APIException):
     default_detail = "No se pudo verificar la sesión en este momento."
 
 
+logger = logging.getLogger(__name__)
 _firebase_lock = Lock()
 
 
 def obtener_app_firebase():
     if not settings.FIREBASE_PROJECT_ID:
+        logger.warning("Firebase: falta configurar FIREBASE_PROJECT_ID.")
         raise FirebaseNoDisponible()
 
     with _firebase_lock:
@@ -45,7 +49,23 @@ class FirebaseAuthentication(BaseAuthentication):
         try:
             token = cabecera[1].decode("ascii")
             datos = auth.verify_id_token(token, app=obtener_app_firebase())
-        except (auth.CertificateFetchError, DefaultCredentialsError, exceptions.UnavailableError) as exc:
+        except DefaultCredentialsError as exc:
+            if os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
+                logger.warning(
+                    "Firebase: no se pudieron cargar las credenciales. "
+                    "Revisa el archivo indicado por GOOGLE_APPLICATION_CREDENTIALS."
+                )
+            else:
+                logger.warning(
+                    "Firebase: no se encontraron credenciales predeterminadas. "
+                    "Revisa GOOGLE_APPLICATION_CREDENTIALS."
+                )
+            raise FirebaseNoDisponible() from exc
+        except auth.CertificateFetchError as exc:
+            logger.warning("Firebase: no se pudieron descargar los certificados públicos de Google.")
+            raise FirebaseNoDisponible() from exc
+        except exceptions.UnavailableError as exc:
+            logger.warning("Firebase: el servicio de verificación no está disponible.")
             raise FirebaseNoDisponible() from exc
         except (ValueError, auth.InvalidIdTokenError) as exc:
             raise AuthenticationFailed("El ID token de Firebase es inválido o venció.") from exc

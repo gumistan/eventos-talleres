@@ -18,6 +18,21 @@ EN_RENDER = "RENDER" in os.environ          # Render define esta variable
 EN_CODESPACES = "CODESPACES" in os.environ  # GitHub Codespaces también
 FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "")
 
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+    },
+    "loggers": {
+        "eventos.authentication": {
+            "handlers": ["console"],
+            "level": "WARNING",
+            "propagate": False,
+        }
+    },
+}
+
 SECRET_KEY = os.environ.get(
     "SECRET_KEY",
     "solo-para-desarrollo-cambiala-en-render",
