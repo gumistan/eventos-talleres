@@ -4,10 +4,20 @@ from django.utils import timezone
 
 class EventoSerializer(serializers.ModelSerializer):
     cupos_disponibles = serializers.SerializerMethodField()
+    creado_por_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = Evento
-        fields = ["id", "nombre", "descripcion", "fecha", "lugar", "cupo", "cupos_disponibles"]
+        fields = [
+            "id", "nombre", "descripcion", "fecha", "lugar", "cupo",
+            "cupos_disponibles", "creado_por", "creado_por_nombre",
+        ]
+        read_only_fields = ["creado_por"]
+
+    def get_creado_por_nombre(self, obj) -> str | None:
+        if obj.creado_por_id is None:
+            return None
+        return obj.creado_por.get_full_name() or obj.creado_por.get_username()
 
     def get_cupos_disponibles(self, obj) -> int:
         return obj.cupo - len(obj.inscripciones.all())
@@ -24,7 +34,30 @@ class EventoSerializer(serializers.ModelSerializer):
 class AsistenteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Asistente
-        fields = ["id", "nombre", "correo", "programa"]
+        fields = ["id", "nombre", "correo", "programa", "creado_por"]
+        read_only_fields = ["creado_por"]
+
+
+class InscritoSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source="asistente_id", read_only=True)
+    nombre = serializers.CharField(source="asistente.nombre", read_only=True)
+    correo = serializers.EmailField(source="asistente.correo", read_only=True)
+    programa = serializers.CharField(source="asistente.programa", read_only=True)
+    creado_por = serializers.IntegerField(
+        source="asistente.creado_por_id", read_only=True, allow_null=True,
+    )
+    inscripcion_id = serializers.IntegerField(source="pk", read_only=True)
+    inscripcion_creado_por = serializers.IntegerField(
+        source="creado_por_id", read_only=True, allow_null=True,
+    )
+
+    class Meta:
+        model = Inscripcion
+        fields = [
+            "id", "nombre", "correo", "programa", "creado_por",
+            "inscripcion_id", "asistio", "inscripcion_creado_por",
+        ]
+        read_only_fields = ["asistio"]
 
 class InscripcionSerializer(serializers.ModelSerializer):
     evento_nombre = serializers.CharField(source="evento.nombre", read_only=True)
@@ -32,8 +65,11 @@ class InscripcionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Inscripcion
-        fields = ["id", "evento", "evento_nombre", "asistente", "asistente_nombre", "fecha_inscripcion", "asistio"]
-        read_only_fields = ["fecha_inscripcion", "asistio"]
+        fields = [
+            "id", "evento", "evento_nombre", "asistente", "asistente_nombre",
+            "fecha_inscripcion", "asistio", "creado_por",
+        ]
+        read_only_fields = ["fecha_inscripcion", "asistio", "creado_por"]
 
     def validate_evento(self, valor):
         fecha = valor.fecha

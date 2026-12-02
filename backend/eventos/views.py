@@ -1,15 +1,27 @@
 from rest_framework import viewsets, filters
 from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import ProtectedError
 from drf_spectacular.utils import extend_schema
 
+from .authentication import FirebaseAuthentication
 from .models import Evento, Asistente, Inscripcion
-from .serializers import EventoSerializer, AsistenteSerializer, InscripcionSerializer
+from .permissions import EsCreadorOConsulta
+from .serializers import EventoSerializer, AsistenteSerializer, InscripcionSerializer, InscritoSerializer
 
-class EventoViewSet(viewsets.ModelViewSet):
-    queryset = Evento.objects.prefetch_related("inscripciones")
+
+class RegistroViewSet(viewsets.ModelViewSet):
+    authentication_classes = [FirebaseAuthentication]
+    permission_classes = [IsAuthenticatedOrReadOnly, EsCreadorOConsulta]
+
+    def perform_create(self, serializer):
+        serializer.save(creado_por=self.request.user)
+
+
+class EventoViewSet(RegistroViewSet):
+    queryset = Evento.objects.select_related("creado_por").prefetch_related("inscripciones")
     serializer_class = EventoSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = {
@@ -20,13 +32,15 @@ class EventoViewSet(viewsets.ModelViewSet):
     ordering_fields = ["fecha", "cupo"]
     ordering = ["fecha"]
 
-    @extend_schema(responses=AsistenteSerializer(many=True), filters=False)
+    @extend_schema(responses=InscritoSerializer(many=True), filters=False)
     @action(detail=True)
     def inscritos(self, request, pk=None):
         evento = self.get_object()
-        asistentes = Asistente.objects.filter(inscripciones__evento=evento).order_by("nombre")
-        pagina = self.paginate_queryset(asistentes)
-        serializer = AsistenteSerializer(pagina, many=True)
+        inscripciones = (
+            evento.inscripciones.select_related("asistente").order_by("asistente__nombre", "pk")
+        )
+        pagina = self.paginate_queryset(inscripciones)
+        serializer = InscritoSerializer(pagina, many=True)
         return self.get_paginated_response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -41,7 +55,7 @@ class EventoViewSet(viewsets.ModelViewSet):
          
     
 
-class AsistenteViewSet(viewsets.ModelViewSet):
+class AsistenteViewSet(RegistroViewSet):
     queryset = Asistente.objects.all()
     serializer_class = AsistenteSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -61,7 +75,7 @@ class AsistenteViewSet(viewsets.ModelViewSet):
 
     
 
-class InscripcionViewSet(viewsets.ModelViewSet):
+class InscripcionViewSet(RegistroViewSet):
     queryset = Inscripcion.objects.select_related("evento", "asistente")
     serializer_class = InscripcionSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
