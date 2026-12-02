@@ -1,3 +1,5 @@
+*.pdf
+*.pptx
 .venv/
 venv/
 __pycache__/

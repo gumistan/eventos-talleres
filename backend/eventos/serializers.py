@@ -9,12 +9,16 @@ class EventoSerializer(serializers.ModelSerializer):
         model = Evento
         fields = ["id", "nombre", "descripcion", "fecha", "lugar", "cupo", "cupos_disponibles"]
 
-    def get_cupos_disponibles(self, obj):
+    def get_cupos_disponibles(self, obj) -> int:
         return obj.cupo - len(obj.inscripciones.all())
         
     def validate_cupo(self, valor):
         if valor < 1:
             raise serializers.ValidationError("El cupo debe ser al menos 1")
+        if self.instance is not None and valor < self.instance.inscripciones.count():
+            raise serializers.ValidationError(
+                "El cupo no puede ser menor que el número de personas inscritas."
+            )
         return valor
 
 class AsistenteSerializer(serializers.ModelSerializer):

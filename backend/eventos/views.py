@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import ProtectedError
+from drf_spectacular.utils import extend_schema
 
 from .models import Evento, Asistente, Inscripcion
 from .serializers import EventoSerializer, AsistenteSerializer, InscripcionSerializer
@@ -19,6 +20,7 @@ class EventoViewSet(viewsets.ModelViewSet):
     ordering_fields = ["fecha", "cupo"]
     ordering = ["fecha"]
 
+    @extend_schema(responses=AsistenteSerializer(many=True), filters=False)
     @action(detail=True)
     def inscritos(self, request, pk=None):
         evento = self.get_object()
