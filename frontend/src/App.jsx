@@ -12,6 +12,8 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import RutaProtegida from "./components/RutaProtegida";
 import Perfil from "./pages/Perfil";
 import Login from "./pages/Login";
+import MisInscripciones from "./pages/MisInscripciones";
+import CrearEvento from "./pages/CrearEvento";
 import { apiFetch } from "./services/api";
 
 // Obtiene todos los registros de una API paginada.
@@ -21,7 +23,6 @@ async function obtenerTodos(endpoint) {
 
   while (siguiente) {
     const respuesta = await apiFetch(siguiente);
-
     registros.push(...(respuesta.results || []));
 
     if (respuesta.next) {
@@ -60,6 +61,9 @@ function Inicio() {
   const [procesando, setProcesando] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [tipoMensaje, setTipoMensaje] = useState("");
+
+  // Estado para los detalles.
+  const [eventoDetalles, setEventoDetalles] = useState(null);
 
   // Cargar eventos.
   useEffect(() => {
@@ -118,7 +122,15 @@ function Inicio() {
     );
   });
 
-  // Abrir modal inmediatamente y consultar el asistente.
+  function abrirDetalles(evento) {
+    setEventoDetalles(evento);
+  }
+
+  function cerrarDetalles() {
+    setEventoDetalles(null);
+  }
+
+  // Abrir modal de inscripción y consultar el asistente.
   async function abrirInscripcion(evento) {
     setEventoSeleccionado(evento);
     setMensaje("");
@@ -165,7 +177,6 @@ function Inicio() {
     try {
       let asistente = asistenteExistente;
 
-      // Crear asistente si todavía no existe.
       if (!asistente) {
         asistente = await apiFetch("/api/asistentes/", {
           method: "POST",
@@ -177,7 +188,6 @@ function Inicio() {
         });
       }
 
-      // Consultar inscripciones existentes.
       const inscripciones = await obtenerTodos("/api/inscripciones/");
 
       const yaInscrito = inscripciones.some(
@@ -190,7 +200,6 @@ function Inicio() {
         throw new Error("Ya estas inscrito en este evento.");
       }
 
-      // Registrar inscripción.
       await apiFetch("/api/inscripciones/", {
         method: "POST",
         body: JSON.stringify({
@@ -228,10 +237,8 @@ function Inicio() {
 
   return (
     <div className="min-h-screen bg-gray-100">
-
       <header className="bg-white shadow">
         <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col md:flex-row justify-between items-center gap-4">
-
           <div>
             <h1 className="text-2xl font-bold text-gray-800">
               Eventos y Talleres UFPS
@@ -242,12 +249,26 @@ function Inicio() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap justify-center">
             <Link
               to="/perfil"
               className="text-blue-600 font-medium hover:underline"
             >
               Mi perfil
+            </Link>
+
+            <Link
+              to="/mis-inscripciones"
+              className="text-blue-600 font-medium hover:underline"
+            >
+              Mis inscripciones
+            </Link>
+
+            <Link
+              to="/crear-evento"
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
+            >
+              Crear evento
             </Link>
 
             {usuario?.photoURL && (
@@ -265,12 +286,10 @@ function Inicio() {
               Cerrar sesión
             </button>
           </div>
-
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8">
-
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-gray-800">
             Próximos eventos
@@ -284,7 +303,10 @@ function Inicio() {
             type="text"
             placeholder="Buscar eventos por nombre o descripción..."
             value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            onChange={(e) => {
+              setBusqueda(e.target.value);
+              setPagina(1);
+            }}
             className="mt-5 w-full md:w-1/2 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
 
@@ -328,7 +350,6 @@ function Inicio() {
         {!cargando && !error && eventosFiltrados.length > 0 && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-
               {eventosFiltrados.map((evento) => (
                 <article
                   key={evento.id}
@@ -343,7 +364,6 @@ function Inicio() {
                   </p>
 
                   <div className="border-t mt-5 pt-4 space-y-3">
-
                     <p className="text-sm text-gray-600">
                       <strong>Fecha:</strong>{" "}
                       {formatearFecha(evento.fecha)}
@@ -359,35 +379,39 @@ function Inicio() {
                     </p>
 
                     {evento.cupos_disponibles > 0 ? (
-                      <>
-                        <span className="inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
-                          Cupos disponibles
-                        </span>
-
-                        <button
-                          onClick={() => abrirInscripcion(evento)}
-                          disabled={buscandoAsistente}
-                          className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
-                        >
-                          {buscandoAsistente
-                            ? "Consultando..."
-                            : "Inscribirme"}
-                        </button>
-                      </>
+                      <span className="inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
+                        Cupos disponibles
+                      </span>
                     ) : (
                       <span className="inline-block bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm">
                         Sin cupos
                       </span>
                     )}
 
+                    <button
+                      onClick={() => abrirDetalles(evento)}
+                      className="w-full border border-blue-600 text-blue-600 px-4 py-2 rounded-lg hover:bg-blue-50"
+                    >
+                      Ver detalles
+                    </button>
+
+                    {evento.cupos_disponibles > 0 && (
+                      <button
+                        onClick={() => abrirInscripcion(evento)}
+                        disabled={buscandoAsistente}
+                        className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
+                      >
+                        {buscandoAsistente
+                          ? "Consultando..."
+                          : "Inscribirme"}
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}
-
             </div>
 
             <div className="flex justify-center items-center gap-5 mt-10">
-
               <button
                 onClick={() => setPagina((actual) => actual - 1)}
                 disabled={!hayAnterior}
@@ -407,18 +431,111 @@ function Inicio() {
               >
                 Siguiente
               </button>
-
             </div>
           </>
         )}
-
       </main>
+
+      {/* Modal de detalles */}
+      {eventoDetalles && (
+        <div
+          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
+          onClick={cerrarDetalles}
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-start gap-4">
+              <h2 className="text-2xl font-bold text-gray-800">
+                {eventoDetalles.nombre}
+              </h2>
+
+              <button
+                onClick={cerrarDetalles}
+                className="text-gray-500 hover:text-gray-800 text-2xl"
+                aria-label="Cerrar detalles"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <h3 className="font-semibold text-gray-700">
+                  Descripción
+                </h3>
+                <p className="text-gray-600 mt-1 whitespace-pre-line">
+                  {eventoDetalles.descripcion || "Sin descripción disponible."}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-gray-700">
+                  Fecha y hora
+                </h3>
+                <p className="text-gray-600 mt-1">
+                  {formatearFecha(eventoDetalles.fecha)}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-gray-700">
+                  Lugar
+                </h3>
+                <p className="text-gray-600 mt-1">
+                  {eventoDetalles.lugar || "No especificado"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-gray-700">
+                  Cupos
+                </h3>
+                <p className="text-gray-600 mt-1">
+                  {eventoDetalles.cupos_disponibles} disponibles de {eventoDetalles.cupo}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-gray-700">
+                  Organizador
+                </h3>
+                <p className="text-gray-600 mt-1">
+                  {eventoDetalles.creado_por_nombre || "No especificado"}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-7 flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={cerrarDetalles}
+                className="flex-1 bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300"
+              >
+                Cerrar
+              </button>
+
+              {eventoDetalles.cupos_disponibles > 0 && (
+                <button
+                  onClick={() => {
+                    const evento = eventoDetalles;
+                    cerrarDetalles();
+                    abrirInscripcion(evento);
+                  }}
+                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                >
+                  Inscribirme
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de inscripción */}
       {eventoSeleccionado && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-
             <h2 className="text-2xl font-bold text-gray-800">
               Inscripción al evento
             </h2>
@@ -468,7 +585,6 @@ function Inicio() {
             )}
 
             <div className="flex gap-3 mt-6">
-
               <button
                 onClick={cerrarModal}
                 disabled={procesando}
@@ -488,13 +604,10 @@ function Inicio() {
                     ? "Procesando..."
                     : "Confirmar"}
               </button>
-
             </div>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }
@@ -504,7 +617,6 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-
           <Route
             path="/"
             element={<Navigate to="/eventos" replace />}
@@ -533,6 +645,23 @@ function App() {
             }
           />
 
+          <Route
+            path="/mis-inscripciones"
+            element={
+              <RutaProtegida>
+                <MisInscripciones />
+              </RutaProtegida>
+            }
+          />
+
+          <Route
+            path="/crear-evento"
+            element={
+              <RutaProtegida>
+                <CrearEvento />
+              </RutaProtegida>
+            }
+          />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
