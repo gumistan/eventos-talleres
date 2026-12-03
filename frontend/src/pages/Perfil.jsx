@@ -8,6 +8,7 @@ function Perfil() {
 
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
+  const [creando, setCreando] = useState(false);
   const [editando, setEditando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +39,16 @@ function Perfil() {
         programa: resultado.programa || "",
       });
     } catch (err) {
-      setError(err.message || "No se pudo cargar el perfil.");
+      if (err.status === 404 && usuario.email) {
+        setFormulario({
+          nombre: usuario.displayName || "",
+          correo: usuario.email,
+          programa: "",
+        });
+        setCreando(true);
+      } else {
+        setError(err.message || "No se pudo cargar el perfil.");
+      }
     } finally {
       setCargando(false);
     }
@@ -65,22 +75,30 @@ function Perfil() {
     setMensaje("");
 
     try {
+      const cambios = {
+        nombre: formulario.nombre.trim(),
+        programa: formulario.programa.trim(),
+      };
       const resultado = await apiFetch(
-        "/api/asistentes/mi-asistente/",
+        creando ? "/api/asistentes/" : "/api/asistentes/mi-asistente/",
         {
-          method: "PATCH",
-          body: JSON.stringify({
-            nombre: formulario.nombre,
-            programa: formulario.programa,
-          }),
+          method: creando ? "POST" : "PATCH",
+          body: JSON.stringify(creando ? { ...cambios, correo: usuario.email } : cambios),
         }
       );
 
       setDatos(resultado);
+      setCreando(false);
       setEditando(false);
-      setMensaje("Perfil actualizado correctamente.");
+      setMensaje(creando ? "Perfil creado correctamente." : "Perfil actualizado correctamente.");
     } catch (err) {
-      setError(err.message || "No se pudieron guardar los cambios.");
+      setError(
+        err.data?.correo?.[0] ||
+        err.data?.nombre?.[0] ||
+        err.data?.programa?.[0] ||
+        err.message ||
+        "No se pudieron guardar los cambios."
+      );
     } finally {
       setGuardando(false);
     }
@@ -90,7 +108,7 @@ function Perfil() {
     return <p className="p-8">Cargando perfil...</p>;
   }
 
-  if (error && !datos) {
+  if (error && !datos && !creando) {
     return (
       <div className="p-8">
         {usuario?.email && <p>Cuenta de Google: {usuario.email}</p>}
@@ -104,7 +122,7 @@ function Perfil() {
       <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-md p-8">
 
         <h1 className="text-2xl font-bold mb-6">
-          Perfil del usuario
+          {creando ? "Crear mi perfil de asistente" : "Perfil del usuario"}
         </h1>
 
         {mensaje && (
@@ -119,7 +137,7 @@ function Perfil() {
           </p>
         )}
 
-        {editando ? (
+        {creando || editando ? (
           <form onSubmit={guardarCambios}>
 
             <label className="block font-medium mb-1">
@@ -163,10 +181,10 @@ function Perfil() {
                 disabled={guardando}
                 className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
               >
-                {guardando ? "Guardando..." : "Guardar cambios"}
+                {guardando ? "Guardando..." : creando ? "Crear perfil" : "Guardar cambios"}
               </button>
 
-              <button
+              {editando && <button
                 type="button"
                 onClick={() => {
                   setFormulario({
@@ -180,7 +198,7 @@ function Perfil() {
                 className="bg-gray-200 px-5 py-2 rounded-lg hover:bg-gray-300"
               >
                 Cancelar
-              </button>
+              </button>}
             </div>
           </form>
         ) : (
