@@ -1,15 +1,16 @@
+
+import json
 import logging
 import os
 from hashlib import sha256
 from threading import Lock
 
 import firebase_admin
+from firebase_admin import auth, credentials, exceptions
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
-from firebase_admin import auth, exceptions
-from google.auth.exceptions import DefaultCredentialsError
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 from rest_framework.exceptions import APIException, AuthenticationFailed
 
@@ -28,59 +29,82 @@ def obtener_app_firebase():
         logger.warning("Firebase: falta configurar FIREBASE_PROJECT_ID.")
         raise FirebaseNoDisponible()
 
+    cuenta_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+
+    if not cuenta_json:
+        logger.warning("Firebase: falta configurar FIREBASE_SERVICE_ACCOUNT.")
+        raise FirebaseNoDisponible()
+
     with _firebase_lock:
         try:
             return firebase_admin.get_app("eventos")
         except ValueError:
-            return firebase_admin.initialize_app(
-                options={"projectId": settings.FIREBASE_PROJECT_ID},
-                name="eventos",
-            )
+            try:
+                datos_cuenta = json.loads(cuenta_json)
+                credencial = credentials.Certificate(datos_cuenta)
+
+                return firebase_admin.initialize_app(
+                    credencial,
+                    options={
+                        "projectId": settings.FIREBASE_PROJECT_ID
+                    },
+                    name="eventos",
+                )
+            except (ValueError, TypeError):
+                logger.exception("Firebase: credenciales de servicio no válidas.")
+                raise FirebaseNoDisponible()
 
 
 class FirebaseAuthentication(BaseAuthentication):
     def authenticate(self, request):
         cabecera = get_authorization_header(request).split()
+
         if not cabecera:
             return None
+
         if len(cabecera) != 2 or cabecera[0].lower() != b"bearer":
-            raise AuthenticationFailed("Envía el ID token de Firebase como Bearer.")
+            raise AuthenticationFailed(
+                "Envía el ID token de Firebase como Bearer."
+            )
 
         try:
             token = cabecera[1].decode("ascii")
-            datos = auth.verify_id_token(token, app=obtener_app_firebase())
-        except DefaultCredentialsError as exc:
-            if os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"):
-                logger.warning(
-                    "Firebase: no se pudieron cargar las credenciales. "
-                    "Revisa el archivo indicado por GOOGLE_APPLICATION_CREDENTIALS."
-                )
-            else:
-                logger.warning(
-                    "Firebase: no se encontraron credenciales predeterminadas. "
-                    "Revisa GOOGLE_APPLICATION_CREDENTIALS."
-                )
-            raise FirebaseNoDisponible() from exc
+            datos = auth.verify_id_token(
+                token,
+                app=obtener_app_firebase()
+            )
+
         except auth.CertificateFetchError as exc:
-            logger.warning("Firebase: no se pudieron descargar los certificados públicos de Google.")
+            logger.warning(
+                "Firebase: no se pudieron descargar los certificados públicos."
+            )
             raise FirebaseNoDisponible() from exc
+
         except exceptions.UnavailableError as exc:
-            logger.warning("Firebase: el servicio de verificación no está disponible.")
+            logger.warning(
+                "Firebase: el servicio de verificación no está disponible."
+            )
             raise FirebaseNoDisponible() from exc
+
         except (ValueError, auth.InvalidIdTokenError) as exc:
-            raise AuthenticationFailed("El ID token de Firebase es inválido o venció.") from exc
+            raise AuthenticationFailed(
+                "El ID token de Firebase es inválido o venció."
+            ) from exc
 
         correo = datos.get("email")
+
         if (
             datos.get("firebase", {}).get("sign_in_provider") != "google.com"
             or datos.get("email_verified") is not True
             or not correo
         ):
-            raise AuthenticationFailed("Inicia sesión con una cuenta de Google verificada.")
+            raise AuthenticationFailed(
+                "Inicia sesión con una cuenta de Google verificada."
+            )
 
-        # El UID identifica al usuario aunque su correo cambie.
         identidad = f"{settings.FIREBASE_PROJECT_ID}:{datos['uid']}"
         username = f"firebase:{sha256(identidad.encode()).hexdigest()}"
+
         usuario, _ = get_user_model().objects.get_or_create(
             username=username,
             defaults={
@@ -89,8 +113,11 @@ class FirebaseAuthentication(BaseAuthentication):
                 "password": make_password(None),
             },
         )
+
         if not usuario.is_active or usuario.is_staff or usuario.is_superuser:
-            raise AuthenticationFailed("Esta cuenta no puede iniciar sesión con Firebase.")
+            raise AuthenticationFailed(
+                "Esta cuenta no puede iniciar sesión con Firebase."
+            )
 
         return usuario, datos
 
@@ -103,4 +130,8 @@ class FirebaseAuthenticationScheme(OpenApiAuthenticationExtension):
     name = "firebaseBearer"
 
     def get_security_definition(self, auto_schema):
-        return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+        return {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT"
+        }
