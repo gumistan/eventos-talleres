@@ -6,6 +6,7 @@ import {
   Route,
   Navigate,
   Link,
+  useNavigate,
 } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -14,9 +15,10 @@ import Perfil from "./pages/Perfil";
 import Login from "./pages/Login";
 import MisInscripciones from "./pages/MisInscripciones";
 import CrearEvento from "./pages/CrearEvento";
+import EditarEvento from "./pages/EditarEvento";
+import InscritosEvento from "./pages/InscritosEvento";
 import { apiFetch } from "./services/api";
 
-// Obtiene todos los registros de una API paginada.
 async function obtenerTodos(endpoint) {
   let siguiente = endpoint;
   const registros = [];
@@ -42,6 +44,7 @@ async function obtenerTodos(endpoint) {
 
 function Inicio() {
   const { usuario, cerrarSesion } = useAuth();
+  const navigate = useNavigate();
 
   const [eventos, setEventos] = useState([]);
   const [busqueda, setBusqueda] = useState("");
@@ -53,7 +56,6 @@ function Inicio() {
   const [error, setError] = useState("");
   const [actualizacion, setActualizacion] = useState(0);
 
-  // Estados de inscripción.
   const [eventoSeleccionado, setEventoSeleccionado] = useState(null);
   const [asistenteExistente, setAsistenteExistente] = useState(null);
   const [programa, setPrograma] = useState("");
@@ -62,10 +64,8 @@ function Inicio() {
   const [mensaje, setMensaje] = useState("");
   const [tipoMensaje, setTipoMensaje] = useState("");
 
-  // Estado para los detalles.
   const [eventoDetalles, setEventoDetalles] = useState(null);
 
-  // Cargar eventos.
   useEffect(() => {
     let activo = true;
 
@@ -130,7 +130,6 @@ function Inicio() {
     setEventoDetalles(null);
   }
 
-  // Abrir modal de inscripción y consultar el asistente.
   async function abrirInscripcion(evento) {
     setEventoSeleccionado(evento);
     setMensaje("");
@@ -160,7 +159,6 @@ function Inicio() {
     }
   }
 
-  // Confirmar inscripción.
   async function confirmarInscripcion() {
     if (!eventoSeleccionado || procesando || buscandoAsistente) return;
 
@@ -250,17 +248,11 @@ function Inicio() {
           </div>
 
           <div className="flex items-center gap-4 flex-wrap justify-center">
-            <Link
-              to="/perfil"
-              className="text-blue-600 font-medium hover:underline"
-            >
+            <Link to="/perfil" className="text-blue-600 font-medium hover:underline">
               Mi perfil
             </Link>
 
-            <Link
-              to="/mis-inscripciones"
-              className="text-blue-600 font-medium hover:underline"
-            >
+            <Link to="/mis-inscripciones" className="text-blue-600 font-medium hover:underline">
               Mis inscripciones
             </Link>
 
@@ -316,13 +308,11 @@ function Inicio() {
         </div>
 
         {mensaje && !eventoSeleccionado && (
-          <div
-            className={`mb-6 p-4 rounded-lg ${
-              tipoMensaje === "error"
-                ? "bg-red-100 text-red-700"
-                : "bg-green-100 text-green-700"
-            }`}
-          >
+          <div className={`mb-6 p-4 rounded-lg ${
+            tipoMensaje === "error"
+              ? "bg-red-100 text-red-700"
+              : "bg-green-100 text-green-700"
+          }`}>
             {mensaje}
           </div>
         )}
@@ -365,8 +355,7 @@ function Inicio() {
 
                   <div className="border-t mt-5 pt-4 space-y-3">
                     <p className="text-sm text-gray-600">
-                      <strong>Fecha:</strong>{" "}
-                      {formatearFecha(evento.fecha)}
+                      <strong>Fecha:</strong> {formatearFecha(evento.fecha)}
                     </p>
 
                     <p className="text-sm text-gray-600">
@@ -395,15 +384,31 @@ function Inicio() {
                       Ver detalles
                     </button>
 
+                    {evento.es_creador && (
+                      <>
+                        <button
+                          onClick={() => navigate(`/eventos/${evento.id}/editar`)}
+                          className="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600"
+                        >
+                          Editar evento
+                        </button>
+
+                        <button
+                          onClick={() => navigate(`/eventos/${evento.id}/inscritos`)}
+                          className="w-full bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+                        >
+                          Ver inscritos
+                        </button>
+                      </>
+                    )}
+
                     {evento.cupos_disponibles > 0 && (
                       <button
                         onClick={() => abrirInscripcion(evento)}
                         disabled={buscandoAsistente}
                         className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
                       >
-                        {buscandoAsistente
-                          ? "Consultando..."
-                          : "Inscribirme"}
+                        {buscandoAsistente ? "Consultando..." : "Inscribirme"}
                       </button>
                     )}
                   </div>
@@ -436,7 +441,6 @@ function Inicio() {
         )}
       </main>
 
-      {/* Modal de detalles */}
       {eventoDetalles && (
         <div
           className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
@@ -462,45 +466,35 @@ function Inicio() {
 
             <div className="mt-5 space-y-4">
               <div>
-                <h3 className="font-semibold text-gray-700">
-                  Descripción
-                </h3>
+                <h3 className="font-semibold text-gray-700">Descripción</h3>
                 <p className="text-gray-600 mt-1 whitespace-pre-line">
                   {eventoDetalles.descripcion || "Sin descripción disponible."}
                 </p>
               </div>
 
               <div>
-                <h3 className="font-semibold text-gray-700">
-                  Fecha y hora
-                </h3>
+                <h3 className="font-semibold text-gray-700">Fecha y hora</h3>
                 <p className="text-gray-600 mt-1">
                   {formatearFecha(eventoDetalles.fecha)}
                 </p>
               </div>
 
               <div>
-                <h3 className="font-semibold text-gray-700">
-                  Lugar
-                </h3>
+                <h3 className="font-semibold text-gray-700">Lugar</h3>
                 <p className="text-gray-600 mt-1">
                   {eventoDetalles.lugar || "No especificado"}
                 </p>
               </div>
 
               <div>
-                <h3 className="font-semibold text-gray-700">
-                  Cupos
-                </h3>
+                <h3 className="font-semibold text-gray-700">Cupos</h3>
                 <p className="text-gray-600 mt-1">
                   {eventoDetalles.cupos_disponibles} disponibles de {eventoDetalles.cupo}
                 </p>
               </div>
 
               <div>
-                <h3 className="font-semibold text-gray-700">
-                  Organizador
-                </h3>
+                <h3 className="font-semibold text-gray-700">Organizador</h3>
                 <p className="text-gray-600 mt-1">
                   {eventoDetalles.creado_por_nombre || "No especificado"}
                 </p>
@@ -532,7 +526,6 @@ function Inicio() {
         </div>
       )}
 
-      {/* Modal de inscripción */}
       {eventoSeleccionado && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
@@ -573,13 +566,11 @@ function Inicio() {
             )}
 
             {mensaje && (
-              <div
-                className={`mt-4 p-3 rounded-lg text-sm ${
-                  tipoMensaje === "error"
-                    ? "bg-red-100 text-red-700"
-                    : "bg-green-100 text-green-700"
-                }`}
-              >
+              <div className={`mt-4 p-3 rounded-lg text-sm ${
+                tipoMensaje === "error"
+                  ? "bg-red-100 text-red-700"
+                  : "bg-green-100 text-green-700"
+              }`}>
                 {mensaje}
               </div>
             )}
@@ -617,15 +608,9 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route
-            path="/"
-            element={<Navigate to="/eventos" replace />}
-          />
+          <Route path="/" element={<Navigate to="/eventos" replace />} />
 
-          <Route
-            path="/login"
-            element={<Login />}
-          />
+          <Route path="/login" element={<Login />} />
 
           <Route
             path="/eventos"
@@ -659,6 +644,24 @@ function App() {
             element={
               <RutaProtegida>
                 <CrearEvento />
+              </RutaProtegida>
+            }
+          />
+
+          <Route
+            path="/eventos/:id/editar"
+            element={
+              <RutaProtegida>
+                <EditarEvento />
+              </RutaProtegida>
+            }
+          />
+
+          <Route
+            path="/eventos/:id/inscritos"
+            element={
+              <RutaProtegida>
+                <InscritosEvento />
               </RutaProtegida>
             }
           />
