@@ -26,7 +26,9 @@ function Perfil() {
         return;
       }
 
-      const resultado = await apiFetch("/api/asistentes/6/");
+      const resultado = await apiFetch(
+        "/api/asistentes/mi-asistente/"
+      );
 
       setDatos(resultado);
 
@@ -64,7 +66,7 @@ function Perfil() {
 
     try {
       const resultado = await apiFetch(
-        `/api/asistentes/${datos.id}/`,
+        "/api/asistentes/mi-asistente/",
         {
           method: "PATCH",
           body: JSON.stringify(formulario),
