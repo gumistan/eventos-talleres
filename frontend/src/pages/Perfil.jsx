@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiFetch } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -104,13 +105,25 @@ function Perfil() {
     }
   }
 
+  const volverAEventos = (
+    <Link to="/eventos" className="inline-block mb-4 font-medium text-blue-600 hover:underline">
+      Volver a eventos
+    </Link>
+  );
+
   if (cargandoSesion || cargando) {
-    return <p className="p-8">Cargando perfil...</p>;
+    return (
+      <div className="p-8">
+        {volverAEventos}
+        <p>Cargando perfil...</p>
+      </div>
+    );
   }
 
   if (error && !datos && !creando) {
     return (
       <div className="p-8">
+        {volverAEventos}
         {usuario?.email && <p>Cuenta de Google: {usuario.email}</p>}
         <p className="text-red-600">{error}</p>
       </div>
@@ -120,6 +133,7 @@ function Perfil() {
   return (
     <div className="min-h-screen bg-gray-100 p-6">
       <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-md p-8">
+        {volverAEventos}
 
         <h1 className="text-2xl font-bold mb-6">
           {creando ? "Crear mi perfil de asistente" : "Perfil del usuario"}
