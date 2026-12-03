@@ -1,9 +1,9 @@
 
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
@@ -108,21 +108,26 @@ class AsistenteViewSet(RegistroViewSet):
         detail=False,
         methods=["get", "patch"],
         url_path="mi-asistente",
+        permission_classes=[IsAuthenticated],
     )
     def mi_asistente(self, request):
         asistente = Asistente.objects.filter(
-            creado_por=request.user
+            creado_por=request.user,
+            correo__iexact=request.user.email,
         ).first()
 
         if not asistente:
             return Response(
                 {
-                    "detail": "No tienes un asistente asociado a tu usuario."
+                    "detail": "Aún no tienes un perfil de asistente con el correo de tu cuenta de Google."
                 },
                 status=404,
             )
 
         if request.method == "PATCH":
+            if request.data.get("correo", asistente.correo) != asistente.correo:
+                raise ValidationError({"correo": "El correo del perfil está asociado a tu cuenta de Google."})
+
             serializer = self.get_serializer(
                 asistente,
                 data=request.data,

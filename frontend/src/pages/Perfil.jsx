@@ -69,7 +69,10 @@ function Perfil() {
         "/api/asistentes/mi-asistente/",
         {
           method: "PATCH",
-          body: JSON.stringify(formulario),
+          body: JSON.stringify({
+            nombre: formulario.nombre,
+            programa: formulario.programa,
+          }),
         }
       );
 
@@ -88,7 +91,12 @@ function Perfil() {
   }
 
   if (error && !datos) {
-    return <p className="p-8 text-red-600">{error}</p>;
+    return (
+      <div className="p-8">
+        {usuario?.email && <p>Cuenta de Google: {usuario.email}</p>}
+        <p className="text-red-600">{error}</p>
+      </div>
+    );
   }
 
   return (
@@ -133,8 +141,7 @@ function Perfil() {
               type="email"
               name="correo"
               value={formulario.correo}
-              onChange={manejarCambio}
-              required
+              readOnly
               className="w-full border rounded-lg p-3 mb-4"
             />
 
