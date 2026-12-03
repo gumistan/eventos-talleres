@@ -1,6 +1,7 @@
 *.pdf
 *.pptx
-*.html
+/firebase-prueba-local.html
+/maqueta-eventos.html
 .venv/
 venv/
 __pycache__/
