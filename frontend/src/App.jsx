@@ -48,6 +48,7 @@ function Inicio() {
 
   const [eventos, setEventos] = useState([]);
   const [busqueda, setBusqueda] = useState("");
+  const [lugar, setLugar] = useState("");
   const [pagina, setPagina] = useState(1);
   const [total, setTotal] = useState(0);
   const [haySiguiente, setHaySiguiente] = useState(false);
@@ -74,8 +75,15 @@ function Inicio() {
         setCargando(true);
         setError("");
 
+        const parametros = new URLSearchParams();
+        parametros.set("page", pagina);
+
+        if (lugar.trim()) {
+          parametros.set("lugar", lugar.trim());
+        }
+
         const respuesta = await apiFetch(
-          `/api/eventos/?page=${pagina}`
+          `/api/eventos/?${parametros.toString()}`
         );
 
         if (!activo) return;
@@ -104,7 +112,7 @@ function Inicio() {
     return () => {
       activo = false;
     };
-  }, [pagina, actualizacion]);
+  }, [pagina, lugar, actualizacion]);
 
   function formatearFecha(fecha) {
     return new Date(fecha).toLocaleString("es-CO", {
@@ -291,16 +299,29 @@ function Inicio() {
             Explora los eventos y talleres disponibles en la UFPS.
           </p>
 
-          <input
-            type="text"
-            placeholder="Buscar eventos por nombre o descripción..."
-            value={busqueda}
-            onChange={(e) => {
-              setBusqueda(e.target.value);
-              setPagina(1);
-            }}
-            className="mt-5 w-full md:w-1/2 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input
+              type="text"
+              placeholder="Buscar por nombre o descripción..."
+              value={busqueda}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+
+            <input
+              type="text"
+              placeholder="Filtrar por lugar exacto..."
+              value={lugar}
+              onChange={(e) => {
+                setLugar(e.target.value);
+                setPagina(1);
+              }}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
 
           <p className="text-sm text-gray-500 mt-2">
             Total de eventos registrados: {total}
@@ -331,8 +352,8 @@ function Inicio() {
 
         {!cargando && !error && eventosFiltrados.length === 0 && (
           <div className="bg-white p-8 rounded-xl shadow text-center">
-            {busqueda
-              ? "No se encontraron eventos con esa búsqueda."
+            {busqueda || lugar
+              ? "No se encontraron eventos con esos filtros."
               : "No hay próximos eventos disponibles."}
           </div>
         )}
