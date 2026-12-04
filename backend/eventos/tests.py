@@ -1,10 +1,13 @@
 from datetime import timedelta
+from hashlib import sha256
 from unittest.mock import patch
 
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from firebase_admin import auth, exceptions
+from google.auth.exceptions import RefreshError, TransportError
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -28,7 +31,7 @@ class PermisosAPITests(APITestCase):
         self.enterContext(
             patch(
                 "eventos.authentication.auth.verify_id_token",
-                side_effect=lambda token, *, app: identidades[token],
+                side_effect=lambda token, *, app, check_revoked: identidades[token],
             )
         )
         self.cliente_a = APIClient()
@@ -209,3 +212,114 @@ class PermisosAPITests(APITestCase):
 
         self.assertRedirects(respuesta, inicio, fetch_redirect_response=False)
         self.assertEqual(self.client.session[SESSION_KEY], str(usuario.pk))
+
+
+@override_settings(FIREBASE_PROJECT_ID="eventos-pruebas")
+class AutenticacionFirebaseTests(APITestCase):
+    def setUp(self):
+        self.url = reverse("yo")
+        self.obtener_app = self.enterContext(
+            patch("eventos.authentication.obtener_app_firebase", autospec=True)
+        )
+        self.verificar_token = self.enterContext(
+            patch("eventos.authentication.auth.verify_id_token", autospec=True)
+        )
+        self.identidad = {
+            "uid": "google-123",
+            "email": "persona@example.com",
+            "name": "Persona",
+            "email_verified": True,
+            "firebase": {"sign_in_provider": "google.com"},
+        }
+
+    def consultar_perfil(self, cabecera="Bearer token-pruebas"):
+        return self.client.get(self.url, HTTP_AUTHORIZATION=cabecera)
+
+    def test_google_verificado_puede_consultar_perfil_con_chequeo_de_revocacion(self):
+        self.verificar_token.return_value = self.identidad
+
+        respuesta = self.consultar_perfil()
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.verificar_token.assert_called_once_with(
+            "token-pruebas", app=self.obtener_app.return_value, check_revoked=True
+        )
+        usuario = get_user_model().objects.get()
+        self.assertEqual(
+            respuesta.data,
+            {"id": usuario.pk, "nombre": "Persona", "correo": "persona@example.com"},
+        )
+        identidad = sha256(b"eventos-pruebas:google-123").hexdigest()
+        self.assertEqual(usuario.username, f"firebase:{identidad}")
+        self.assertFalse(usuario.has_usable_password())
+        self.assertFalse(usuario.is_staff)
+        self.assertFalse(usuario.is_superuser)
+
+    def test_sesiones_rechazadas_por_firebase_devuelven_401_sin_crear_usuarios(self):
+        rechazos = (
+            auth.InvalidIdTokenError("Token inválido"),
+            auth.ExpiredIdTokenError("Token vencido", None),
+            auth.RevokedIdTokenError("Token revocado"),
+            auth.UserDisabledError("Cuenta deshabilitada"),
+            auth.UserNotFoundError("Cuenta eliminada"),
+        )
+        for error in rechazos:
+            with self.subTest(error=type(error).__name__):
+                self.verificar_token.side_effect = error
+
+                respuesta = self.consultar_perfil()
+
+                self.assertEqual(respuesta.status_code, status.HTTP_401_UNAUTHORIZED)
+                self.assertEqual(respuesta.headers["WWW-Authenticate"], "Bearer")
+                self.assertFalse(get_user_model().objects.exists())
+
+    def test_identidad_sin_proveedor_google_o_correo_verificado_devuelve_401(self):
+        cambios = (
+            {"firebase": {"sign_in_provider": "password"}},
+            {"email_verified": False},
+            {"email": None},
+        )
+        for datos in cambios:
+            with self.subTest(datos=datos):
+                self.verificar_token.return_value = {**self.identidad, **datos}
+
+                respuesta = self.consultar_perfil()
+
+                self.assertEqual(respuesta.status_code, status.HTTP_401_UNAUTHORIZED)
+                self.assertFalse(get_user_model().objects.exists())
+
+    def test_cabecera_malformada_devuelve_401_sin_consultar_firebase(self):
+        for cabecera in ("Basic token", "Bearer", "Bearer inválido"):
+            with self.subTest(cabecera=cabecera):
+                respuesta = self.consultar_perfil(cabecera)
+
+                self.assertEqual(respuesta.status_code, status.HTTP_401_UNAUTHORIZED)
+                self.verificar_token.assert_not_called()
+                self.assertFalse(get_user_model().objects.exists())
+
+    def test_fallos_del_proveedor_devuelven_503_sin_crear_usuarios(self):
+        fallos = (
+            auth.CertificateFetchError("Certificados inaccesibles", None),
+            exceptions.UnavailableError("Servicio no disponible"),
+            exceptions.DeadlineExceededError("Tiempo de espera agotado"),
+            exceptions.InternalError("Error interno del proveedor"),
+            TransportError("Fallo de transporte de Google Auth"),
+            RefreshError("No se pudieron renovar las credenciales de servicio"),
+        )
+        for error in fallos:
+            with self.subTest(error=type(error).__name__):
+                self.verificar_token.side_effect = error
+
+                with self.assertLogs("eventos.authentication", level="WARNING"):
+                    respuesta = self.consultar_perfil()
+
+                self.assertEqual(respuesta.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+                self.assertFalse(get_user_model().objects.exists())
+
+    def test_error_inesperado_del_codigo_se_propaga(self):
+        self.verificar_token.side_effect = ValueError("Error inesperado")
+
+        with self.assertRaisesRegex(ValueError, "Error inesperado"):
+            self.consultar_perfil()
+
+        self.assertFalse(get_user_model().objects.exists())

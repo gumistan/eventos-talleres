@@ -11,6 +11,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
+from google.auth.exceptions import RefreshError, TransportError
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 from rest_framework.exceptions import APIException, AuthenticationFailed
 
@@ -69,27 +70,29 @@ class FirebaseAuthentication(BaseAuthentication):
 
         try:
             token = cabecera[1].decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise AuthenticationFailed("El ID token de Firebase es inválido.") from exc
+
+        try:
             datos = auth.verify_id_token(
                 token,
-                app=obtener_app_firebase()
+                app=obtener_app_firebase(),
+                check_revoked=True,
             )
-
-        except auth.CertificateFetchError as exc:
-            logger.warning(
-                "Firebase: no se pudieron descargar los certificados públicos."
-            )
-            raise FirebaseNoDisponible() from exc
-
-        except exceptions.UnavailableError as exc:
-            logger.warning(
-                "Firebase: el servicio de verificación no está disponible."
-            )
-            raise FirebaseNoDisponible() from exc
-
-        except (ValueError, auth.InvalidIdTokenError) as exc:
+        except (
+            auth.InvalidIdTokenError,  # Incluye tokens vencidos y revocados.
+            auth.UserDisabledError,
+            auth.UserNotFoundError,
+        ) as exc:
             raise AuthenticationFailed(
-                "El ID token de Firebase es inválido o venció."
+                "La sesión de Firebase es inválida, venció o ya no está activa."
             ) from exc
+        except (exceptions.FirebaseError, RefreshError, TransportError) as exc:
+            logger.warning(
+                "Firebase: falló la verificación de la sesión (%s).",
+                type(exc).__name__,
+            )
+            raise FirebaseNoDisponible() from exc
 
         correo = datos.get("email")
 
