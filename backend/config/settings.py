@@ -70,6 +70,10 @@ if codespace and dominio_cs:
 if EN_RENDER or EN_CODESPACES:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+# Render expone el admin por HTTPS. El desarrollo local puede usar HTTP.
+SESSION_COOKIE_SECURE = EN_RENDER
+CSRF_COOKIE_SECURE = EN_RENDER
+
 # ----------------------------------------------------------------------
 # Aplicaciones
 # ----------------------------------------------------------------------
