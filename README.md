@@ -63,6 +63,8 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudieron aplicar las migraciones.' }
 
 Para trabajar solo con lecturas públicas, puedes omitir las dos variables de Firebase y el comando que carga el JSON. Django usa SQLite en `backend/db.sqlite3` cuando `DATABASE_URL` está sin definir. Para usar el admin local, crea un usuario con `python manage.py createsuperuser` desde `backend/`, con el mismo intérprete.
 
+Con `DEBUG=True` fuera de Render, puedes omitir `SECRET_KEY` para usar la clave de desarrollo.
+
 La API local está en `http://127.0.0.1:8000/api/`. Swagger está en `/api/docs/` y el admin en `/admin/`.
 
 ### Frontend
@@ -117,6 +119,8 @@ El backend toma sus variables de **Environment** del servicio.
 - `CORS_ALLOWED_ORIGINS=https://eventos-talleres-tawny.vercel.app`. Para varios frontends, separa sus orígenes con comas. Cada origen incluye el esquema y omite la ruta `/eventos`.
 - `DATABASE_URL` con la conexión a Postgres y `SECRET_KEY` con una clave privada. El Blueprint enlaza la base y genera la clave. Render también proporciona `RENDER` y `RENDER_EXTERNAL_HOSTNAME`.
 - `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` y `DJANGO_SUPERUSER_PASSWORD` si quieres crear el admin inicial. Para omitir la creación, deja el nombre de usuario sin definir. Una vez creado, el build conserva ese administrador y su contraseña.
+
+En Render y en otros entornos con `DEBUG=False`, Django exige una `SECRET_KEY` distinta de la clave de desarrollo. En **Environment** del servicio de Render, verifica que figure la variable y mantén su valor enmascarado. El arranque de la nueva versión confirma que la clave superó esta validación. [Variables de entorno en Render](https://render.com/docs/configure-environment-variables)
 
 Render usa `DEBUG=False` por defecto. El Blueprint declara `WEB_CONCURRENCY=2`. Si el servicio ya existe, añade en el panel las variables marcadas con `sync: false`. [Variables y secretos del Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
 

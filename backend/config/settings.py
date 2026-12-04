@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -33,11 +34,17 @@ LOGGING = {
     },
 }
 
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY",
-    "solo-para-desarrollo-cambiala-en-render",
-)
 DEBUG = os.environ.get("DEBUG", "False" if EN_RENDER else "True") == "True"
+
+_clave_desarrollo = "solo-para-desarrollo-cambiala-en-render"
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+if (EN_RENDER or not DEBUG) and SECRET_KEY.strip() in ("", _clave_desarrollo):
+    raise ImproperlyConfigured(
+        "Define SECRET_KEY en el entorno de producción con una clave privada "
+        "distinta de la de desarrollo."
+    )
+if not SECRET_KEY.strip():
+    SECRET_KEY = _clave_desarrollo
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 CSRF_TRUSTED_ORIGINS = []
