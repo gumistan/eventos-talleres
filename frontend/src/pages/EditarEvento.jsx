@@ -18,35 +18,50 @@ function EditarEvento() {
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
-  const [error, setError] = useState("");
+  const [errores, setErrores] = useState({});
 
   useEffect(() => {
+    let activo = true;
+
     async function cargarEvento() {
       try {
         const evento = await apiFetch(`/api/eventos/${id}/`);
 
         const fechaLocal = new Date(evento.fecha);
         const fecha = new Date(
-          fechaLocal.getTime() - fechaLocal.getTimezoneOffset() * 60000
+          fechaLocal.getTime() -
+            fechaLocal.getTimezoneOffset() * 60000
         )
           .toISOString()
           .slice(0, 16);
 
-        setFormulario({
-          nombre: evento.nombre || "",
-          descripcion: evento.descripcion || "",
-          fecha,
-          lugar: evento.lugar || "",
-          cupo: String(evento.cupo || ""),
-        });
+        if (activo) {
+          setFormulario({
+            nombre: evento.nombre || "",
+            descripcion: evento.descripcion || "",
+            fecha,
+            lugar: evento.lugar || "",
+            cupo: String(evento.cupo || ""),
+          });
+        }
       } catch (err) {
-        setError(err.message || "No se pudo cargar el evento.");
+        if (activo) {
+          setErrores({
+            general: err.message || "No se pudo cargar el evento.",
+          });
+        }
       } finally {
-        setCargando(false);
+        if (activo) {
+          setCargando(false);
+        }
       }
     }
 
     cargarEvento();
+
+    return () => {
+      activo = false;
+    };
   }, [id]);
 
   function manejarCambio(e) {
@@ -56,14 +71,38 @@ function EditarEvento() {
       ...anterior,
       [name]: value,
     }));
+
+    setErrores((anterior) => ({
+      ...anterior,
+      [name]: "",
+      general: "",
+    }));
   }
 
   async function manejarEnvio(e) {
     e.preventDefault();
-    setError("");
+    setErrores({});
 
     if (Number(formulario.cupo) < 1) {
-      setError("El cupo debe ser al menos 1.");
+      setErrores({
+        cupo: "El cupo debe ser al menos 1.",
+      });
+      return;
+    }
+
+    const fechaEvento = new Date(formulario.fecha);
+
+    if (Number.isNaN(fechaEvento.getTime())) {
+      setErrores({
+        fecha: "Ingresa una fecha válida.",
+      });
+      return;
+    }
+
+    if (fechaEvento <= new Date()) {
+      setErrores({
+        fecha: "La fecha del evento debe ser futura.",
+      });
       return;
     }
 
@@ -75,28 +114,49 @@ function EditarEvento() {
         body: JSON.stringify({
           ...formulario,
           cupo: Number(formulario.cupo),
-          fecha: new Date(formulario.fecha).toISOString(),
+          fecha: fechaEvento.toISOString(),
         }),
       });
 
       navigate("/eventos");
     } catch (err) {
-      const errores = err.data;
+      const datos = err.data;
 
-      if (errores && typeof errores === "object") {
-        setError(
-          Object.entries(errores)
-            .map(([campo, mensajes]) =>
-              `${campo}: ${
-                Array.isArray(mensajes)
-                  ? mensajes.join(", ")
-                  : mensajes
-              }`
-            )
-            .join(" | ")
+      if (datos && typeof datos === "object" && !Array.isArray(datos)) {
+        const erroresCampos = {};
+
+        Object.entries(datos).forEach(([campo, mensajes]) => {
+          const mensaje = Array.isArray(mensajes)
+            ? mensajes.join(", ")
+            : String(mensajes);
+
+          if (campo in formulario) {
+            erroresCampos[campo] = mensaje;
+          } else if (
+            campo === "detail" ||
+            campo === "non_field_errors"
+          ) {
+            erroresCampos.general = mensaje;
+          } else {
+            erroresCampos.general = erroresCampos.general
+              ? `${erroresCampos.general} ${mensaje}`
+              : mensaje;
+          }
+        });
+
+        setErrores(
+          Object.keys(erroresCampos).length > 0
+            ? erroresCampos
+            : {
+                general:
+                  err.message || "No se pudo actualizar el evento.",
+              }
         );
       } else {
-        setError(err.message || "No se pudo actualizar el evento.");
+        setErrores({
+          general:
+            err.message || "No se pudo actualizar el evento.",
+        });
       }
     } finally {
       setGuardando(false);
@@ -110,7 +170,7 @@ function EditarEvento() {
 
     if (!confirmar) return;
 
-    setError("");
+    setErrores({});
 
     try {
       setEliminando(true);
@@ -122,17 +182,27 @@ function EditarEvento() {
       navigate("/eventos");
     } catch (err) {
       if (err.status === 409) {
-        setError(
-          "No se puede eliminar este evento porque ya tiene inscripciones."
-        );
+        setErrores({
+          general:
+            "No se puede eliminar este evento porque ya tiene inscripciones.",
+        });
       } else {
-        setError(
-          err.message || "No se pudo eliminar el evento."
-        );
+        setErrores({
+          general:
+            err.message || "No se pudo eliminar el evento.",
+        });
       }
     } finally {
       setEliminando(false);
     }
+  }
+
+  function mostrarError(campo) {
+    return errores[campo] ? (
+      <p className="text-red-600 text-sm mt-1">
+        {errores[campo]}
+      </p>
+    ) : null;
   }
 
   if (cargando) {
@@ -178,6 +248,7 @@ function EditarEvento() {
               maxLength={120}
               className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
+            {mostrarError("nombre")}
           </div>
 
           <div>
@@ -191,6 +262,7 @@ function EditarEvento() {
               rows="4"
               className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
+            {mostrarError("descripcion")}
           </div>
 
           <div>
@@ -205,6 +277,7 @@ function EditarEvento() {
               required
               className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
+            {mostrarError("fecha")}
           </div>
 
           <div>
@@ -220,6 +293,7 @@ function EditarEvento() {
               maxLength={120}
               className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
+            {mostrarError("lugar")}
           </div>
 
           <div>
@@ -235,11 +309,12 @@ function EditarEvento() {
               required
               className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
+            {mostrarError("cupo")}
           </div>
 
-          {error && (
+          {errores.general && (
             <div className="bg-red-100 text-red-700 p-4 rounded-lg">
-              {error}
+              {errores.general}
             </div>
           )}
 
