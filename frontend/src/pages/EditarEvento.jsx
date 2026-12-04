@@ -1,68 +1,110 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
+
+function mensajeError(err, alternativa) {
+  if (err.data?.detail) return err.data.detail;
+  if (err.status === 401) return "Inicia sesión para editar este evento.";
+  if (err.status === 403) return "No tienes permiso para modificar este evento.";
+  if (err.status === 409) return "No se puede eliminar este evento porque ya tiene inscripciones.";
+  return err.message || alternativa;
+}
 
 function EditarEvento() {
   const { id } = useParams();
-  const navigate = useNavigate();
-
-  const [formulario, setFormulario] = useState({
-    nombre: "",
-    descripcion: "",
-    fecha: "",
-    lugar: "",
-    cupo: "",
-  });
-
-  const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
-  const [eliminando, setEliminando] = useState(false);
-  const [errores, setErrores] = useState({});
+  const { usuario } = useAuth();
+  const ruta = `/api/eventos/${id}/`;
+  const [resultado, setResultado] = useState(null);
+  const [reintento, setReintento] = useState(0);
+  const consulta =
+    resultado?.ruta === ruta && resultado.usuario === usuario &&
+    resultado.reintento === reintento
+      ? resultado
+      : null;
 
   useEffect(() => {
-    let activo = true;
+    const control = new AbortController();
+    const solicitud = { ruta, usuario, reintento };
 
-    async function cargarEvento() {
-      try {
-        const evento = await apiFetch(`/api/eventos/${id}/`);
-
-        const fechaLocal = new Date(evento.fecha);
-        const fecha = new Date(
-          fechaLocal.getTime() -
-            fechaLocal.getTimezoneOffset() * 60000
-        )
-          .toISOString()
-          .slice(0, 16);
-
-        if (activo) {
-          setFormulario({
-            nombre: evento.nombre || "",
-            descripcion: evento.descripcion || "",
-            fecha,
-            lugar: evento.lugar || "",
-            cupo: String(evento.cupo || ""),
+    apiFetch(ruta, { signal: control.signal })
+      .then((evento) => {
+        if (!control.signal.aborted) setResultado({ ...solicitud, evento });
+      })
+      .catch((err) => {
+        if (!control.signal.aborted) {
+          setResultado({
+            ...solicitud,
+            error: mensajeError(err, "No se pudo cargar el evento."),
           });
         }
-      } catch (err) {
-        if (activo) {
-          setErrores({
-            general: err.message || "No se pudo cargar el evento.",
-          });
-        }
-      } finally {
-        if (activo) {
-          setCargando(false);
-        }
-      }
-    }
+      });
 
-    cargarEvento();
+    return () => control.abort();
+  }, [ruta, usuario, reintento]);
 
-    return () => {
-      activo = false;
-    };
-  }, [id]);
+  return (
+    <div className="min-h-screen bg-gray-100">
+      <header className="bg-white shadow">
+        <div className="max-w-4xl mx-auto px-6 py-5 flex justify-between items-center">
+          <h1 className="text-2xl font-bold text-gray-800">Editar evento</h1>
+
+          <Link to="/eventos" className="text-blue-600 hover:text-blue-800">
+            Volver a eventos
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-6 py-8">
+        {!consulta ? (
+          <p role="status" className="bg-white rounded-xl p-6 text-gray-600">
+            Cargando evento...
+          </p>
+        ) : consulta.error ? (
+          <div className="bg-red-100 text-red-700 p-6 rounded-xl">
+            <p role="alert">{consulta.error}</p>
+            <button
+              type="button"
+              onClick={() => setReintento((intento) => intento + 1)}
+              className="mt-2 font-medium underline"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : consulta.evento?.es_creador === true ? (
+          <FormularioEvento evento={consulta.evento} ruta={ruta} />
+        ) : (
+          <p role="alert" className="bg-red-100 text-red-700 p-6 rounded-xl">
+            No tienes permiso para editar ni eliminar este evento.
+          </p>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function FormularioEvento({ evento, ruta }) {
+  const navigate = useNavigate();
+  const solicitud = useRef(null);
+  const fechaLocal = new Date(evento.fecha);
+  const fechaInicial = Number.isNaN(fechaLocal.getTime())
+    ? ""
+    : new Date(fechaLocal.getTime() - fechaLocal.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+
+  const [formulario, setFormulario] = useState({
+    nombre: evento.nombre ?? "",
+    descripcion: evento.descripcion ?? "",
+    fecha: fechaInicial,
+    lugar: evento.lugar ?? "",
+    cupo: String(evento.cupo ?? ""),
+  });
+  const [accion, setAccion] = useState(null);
+  const [errores, setErrores] = useState({});
+
+  useEffect(() => () => solicitud.current?.abort(), []);
 
   function manejarCambio(e) {
     const { name, value } = e.target;
@@ -79,9 +121,9 @@ function EditarEvento() {
     }));
   }
 
-  async function manejarEnvio(e) {
+  function manejarEnvio(e) {
     e.preventDefault();
-    setErrores({});
+    if (solicitud.current) return;
 
     if (Number(formulario.cupo) < 1) {
       setErrores({
@@ -99,101 +141,67 @@ function EditarEvento() {
       return;
     }
 
-    if (fechaEvento <= new Date()) {
-      setErrores({
-        fecha: "La fecha del evento debe ser futura.",
-      });
-      return;
-    }
-
-    try {
-      setGuardando(true);
-
-      await apiFetch(`/api/eventos/${id}/`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          ...formulario,
-          cupo: Number(formulario.cupo),
-          fecha: fechaEvento.toISOString(),
-        }),
-      });
-
-      navigate("/eventos");
-    } catch (err) {
-      const datos = err.data;
-
-      if (datos && typeof datos === "object" && !Array.isArray(datos)) {
-        const erroresCampos = {};
-
-        Object.entries(datos).forEach(([campo, mensajes]) => {
-          const mensaje = Array.isArray(mensajes)
-            ? mensajes.join(", ")
-            : String(mensajes);
-
-          if (campo in formulario) {
-            erroresCampos[campo] = mensaje;
-          } else if (
-            campo === "detail" ||
-            campo === "non_field_errors"
-          ) {
-            erroresCampos.general = mensaje;
-          } else {
-            erroresCampos.general = erroresCampos.general
-              ? `${erroresCampos.general} ${mensaje}`
-              : mensaje;
-          }
-        });
-
-        setErrores(
-          Object.keys(erroresCampos).length > 0
-            ? erroresCampos
-            : {
-                general:
-                  err.message || "No se pudo actualizar el evento.",
-              }
-        );
-      } else {
-        setErrores({
-          general:
-            err.message || "No se pudo actualizar el evento.",
-        });
-      }
-    } finally {
-      setGuardando(false);
-    }
+    modificarEvento("PATCH", {
+      ...formulario,
+      cupo: Number(formulario.cupo),
+      fecha: formulario.fecha === fechaInicial ? evento.fecha : fechaEvento.toISOString(),
+    });
   }
 
-  async function manejarEliminacion() {
+  function manejarEliminacion() {
+    if (solicitud.current) return;
+
     const confirmar = window.confirm(
       "¿Estás seguro de que deseas eliminar este evento? Esta acción no se puede deshacer."
     );
+    if (confirmar) modificarEvento("DELETE");
+  }
 
-    if (!confirmar) return;
-
+  async function modificarEvento(method, datos) {
+    const control = new AbortController();
+    solicitud.current = control;
+    setAccion(method);
     setErrores({});
 
     try {
-      setEliminando(true);
-
-      await apiFetch(`/api/eventos/${id}/`, {
-        method: "DELETE",
+      await apiFetch(ruta, {
+        method,
+        body: datos && JSON.stringify(datos),
+        signal: control.signal,
       });
 
-      navigate("/eventos");
+      if (!control.signal.aborted) navigate("/eventos");
     } catch (err) {
-      if (err.status === 409) {
-        setErrores({
-          general:
-            "No se puede eliminar este evento porque ya tiene inscripciones.",
-        });
-      } else {
-        setErrores({
-          general:
-            err.message || "No se pudo eliminar el evento.",
-        });
+      if (control.signal.aborted) return;
+
+      const erroresCampos = {};
+      const generales = [];
+      const datosError = err.data;
+      if (
+        err.status === 400 && datosError && typeof datosError === "object" &&
+        !Array.isArray(datosError)
+      ) {
+        for (const [campo, mensajes] of Object.entries(datosError)) {
+          const mensaje = Array.isArray(mensajes) ? mensajes.join(", ") : String(mensajes);
+
+          if (Object.hasOwn(formulario, campo)) {
+            erroresCampos[campo] = mensaje;
+          } else {
+            generales.push(mensaje);
+          }
+        }
       }
+      if (generales.length) erroresCampos.general = generales.join(" ");
+
+      const alternativa = method === "PATCH"
+        ? "No se pudo actualizar el evento."
+        : "No se pudo eliminar el evento.";
+      setErrores(Object.keys(erroresCampos).length
+        ? erroresCampos
+        : { general: mensajeError(err, alternativa) });
     } finally {
-      setEliminando(false);
+      solicitud.current = null;
+      if (!control.signal.aborted) setAccion(null);
     }
   }
 
@@ -205,138 +213,111 @@ function EditarEvento() {
     ) : null;
   }
 
-  if (cargando) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
-        <p className="text-gray-600">Cargando evento...</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-white shadow">
-        <div className="max-w-4xl mx-auto px-6 py-5 flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-gray-800">
-            Editar evento
-          </h1>
+    <form
+      onSubmit={manejarEnvio}
+      className="bg-white rounded-xl shadow p-6 space-y-5"
+    >
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Nombre del evento
+        </label>
+        <input
+          type="text"
+          name="nombre"
+          value={formulario.nombre}
+          onChange={manejarCambio}
+          required
+          maxLength={120}
+          className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {mostrarError("nombre")}
+      </div>
 
-          <Link
-            to="/eventos"
-            className="text-blue-600 hover:text-blue-800"
-          >
-            Volver a eventos
-          </Link>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Descripción
+        </label>
+        <textarea
+          name="descripcion"
+          value={formulario.descripcion}
+          onChange={manejarCambio}
+          rows="4"
+          className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {mostrarError("descripcion")}
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Fecha y hora
+        </label>
+        <input
+          type="datetime-local"
+          name="fecha"
+          value={formulario.fecha}
+          onChange={manejarCambio}
+          required
+          className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {mostrarError("fecha")}
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Lugar
+        </label>
+        <input
+          type="text"
+          name="lugar"
+          value={formulario.lugar}
+          onChange={manejarCambio}
+          required
+          maxLength={120}
+          className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {mostrarError("lugar")}
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">
+          Cupo
+        </label>
+        <input
+          type="number"
+          name="cupo"
+          value={formulario.cupo}
+          onChange={manejarCambio}
+          min="1"
+          required
+          className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+        />
+        {mostrarError("cupo")}
+      </div>
+
+      {errores.general && (
+        <div role="alert" className="bg-red-100 text-red-700 p-4 rounded-lg">
+          {errores.general}
         </div>
-      </header>
+      )}
 
-      <main className="max-w-4xl mx-auto px-6 py-8">
-        <form
-          onSubmit={manejarEnvio}
-          className="bg-white rounded-xl shadow p-6 space-y-5"
-        >
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Nombre del evento
-            </label>
-            <input
-              type="text"
-              name="nombre"
-              value={formulario.nombre}
-              onChange={manejarCambio}
-              required
-              maxLength={120}
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("nombre")}
-          </div>
+      <button
+        type="submit"
+        disabled={accion !== null}
+        className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+      >
+        {accion === "PATCH" ? "Guardando cambios..." : "Guardar cambios"}
+      </button>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Descripción
-            </label>
-            <textarea
-              name="descripcion"
-              value={formulario.descripcion}
-              onChange={manejarCambio}
-              rows="4"
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("descripcion")}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Fecha y hora
-            </label>
-            <input
-              type="datetime-local"
-              name="fecha"
-              value={formulario.fecha}
-              onChange={manejarCambio}
-              required
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("fecha")}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Lugar
-            </label>
-            <input
-              type="text"
-              name="lugar"
-              value={formulario.lugar}
-              onChange={manejarCambio}
-              required
-              maxLength={120}
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("lugar")}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Cupo
-            </label>
-            <input
-              type="number"
-              name="cupo"
-              value={formulario.cupo}
-              onChange={manejarCambio}
-              min="1"
-              required
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("cupo")}
-          </div>
-
-          {errores.general && (
-            <div className="bg-red-100 text-red-700 p-4 rounded-lg">
-              {errores.general}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={guardando || eliminando}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 disabled:opacity-50"
-          >
-            {guardando ? "Guardando cambios..." : "Guardar cambios"}
-          </button>
-
-          <button
-            type="button"
-            onClick={manejarEliminacion}
-            disabled={guardando || eliminando}
-            className="w-full bg-red-600 text-white py-3 rounded-lg hover:bg-red-700 disabled:opacity-50"
-          >
-            {eliminando ? "Eliminando evento..." : "Eliminar evento"}
-          </button>
-        </form>
-      </main>
-    </div>
+      <button
+        type="button"
+        onClick={manejarEliminacion}
+        disabled={accion !== null}
+        className="w-full bg-red-600 text-white py-3 rounded-lg hover:bg-red-700 disabled:opacity-50"
+      >
+        {accion === "DELETE" ? "Eliminando evento..." : "Eliminar evento"}
+      </button>
+    </form>
   );
 }
 
