@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
 
@@ -14,6 +14,8 @@ function mensajeError(err, alternativa) {
 
 function EditarEvento() {
   const { id } = useParams();
+  const { search } = useLocation();
+  const lista = { pathname: "/eventos", search };
   const { usuario } = useAuth();
   const ruta = `/api/eventos/${id}/`;
   const [resultado, setResultado] = useState(null);
@@ -50,7 +52,7 @@ function EditarEvento() {
         <div className="max-w-4xl mx-auto px-6 py-5 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-gray-800">Editar evento</h1>
 
-          <Link to="/eventos" className="text-blue-600 hover:text-blue-800">
+          <Link to={lista} className="text-blue-600 hover:text-blue-800">
             Volver a eventos
           </Link>
         </div>
@@ -73,7 +75,7 @@ function EditarEvento() {
             </button>
           </div>
         ) : consulta.evento?.es_creador === true ? (
-          <FormularioEvento evento={consulta.evento} ruta={ruta} />
+          <FormularioEvento evento={consulta.evento} ruta={ruta} lista={lista} />
         ) : (
           <p role="alert" className="bg-red-100 text-red-700 p-6 rounded-xl">
             No tienes permiso para editar ni eliminar este evento.
@@ -84,7 +86,7 @@ function EditarEvento() {
   );
 }
 
-function FormularioEvento({ evento, ruta }) {
+function FormularioEvento({ evento, ruta, lista }) {
   const navigate = useNavigate();
   const solicitud = useRef(null);
   const fechaLocal = new Date(evento.fecha);
@@ -170,7 +172,7 @@ function FormularioEvento({ evento, ruta }) {
         signal: control.signal,
       });
 
-      if (!control.signal.aborted) navigate("/eventos");
+      if (!control.signal.aborted) navigate(lista);
     } catch (err) {
       if (control.signal.aborted) return;
 

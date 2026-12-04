@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 const dia = new Intl.DateTimeFormat("es-CO", { day: "2-digit" });
 const mes = new Intl.DateTimeFormat("es-CO", { month: "short" });
 const hora = new Intl.DateTimeFormat("es-CO", {
@@ -5,7 +7,11 @@ const hora = new Intl.DateTimeFormat("es-CO", {
   minute: "2-digit",
 });
 
-export function FiltrosEventos({ busqueda, lugar, orden, cambiarFiltro }) {
+export function FiltrosEventos({
+  busqueda, lugar, orden, desde, hasta, errorFechas, cambiarFiltro, limpiarFiltros,
+}) {
+  const errorId = useId();
+
   return (
     <div className="filtros-eventos">
       <label>
@@ -36,16 +42,62 @@ export function FiltrosEventos({ busqueda, lugar, orden, cambiarFiltro }) {
           </select>
         </label>
       )}
+      {desde !== undefined && (
+        <label>
+          Desde
+          <input type="date" value={desde} onChange={(e) => cambiarFiltro("desde", e.target.value)} />
+        </label>
+      )}
+      {hasta !== undefined && (
+        <label>
+          Hasta
+          <input
+            type="date"
+            value={hasta}
+            aria-invalid={Boolean(errorFechas)}
+            aria-describedby={errorFechas ? errorId : undefined}
+            onChange={(e) => cambiarFiltro("hasta", e.target.value)}
+          />
+        </label>
+      )}
+      {limpiarFiltros && (
+        <button type="button" className="boton-maqueta limpiar-filtros" onClick={limpiarFiltros}>
+          Limpiar filtros
+        </button>
+      )}
+      {errorFechas && <p id={errorId} role="alert" className="error-filtros">{errorFechas}</p>}
     </div>
   );
 }
 
-export function FilaEvento({ evento, children }) {
-  const fecha = new Date(evento.fecha);
-  const cupos = evento.cupos_disponibles;
-  const textoCupos = cupos === 0
+function DisponibilidadEvento({ evento }) {
+  const { cupos_disponibles: cupos } = evento;
+  const textoCupos = cupos <= 0
     ? "Sin cupos"
     : `${cupos} ${cupos === 1 ? "cupo disponible" : "cupos disponibles"}`;
+  return (
+    <span className="cupos-evento" data-disponibilidad={cupos > 1 ? "disponible" : cupos === 1 ? "limitado" : "lleno"}>
+      {textoCupos}
+    </span>
+  );
+
+}
+
+export function BarraOcupacion({ evento }) {
+  const { cupo, cupos_disponibles: cupos } = evento;
+  const ocupados = Math.max(0, Math.min(cupo - cupos, cupo));
+  return (
+    <progress
+      className="ocupacion-evento"
+      max={Math.max(cupo, 1)}
+      value={ocupados}
+      aria-label={`${ocupados} de ${cupo} cupos ocupados`}
+    />
+  );
+}
+
+export function FilaEvento({ evento, children, mostrarOcupacion = false }) {
+  const fecha = new Date(evento.fecha);
 
   return (
     <article className="fila-evento">
@@ -63,11 +115,15 @@ export function FilaEvento({ evento, children }) {
             ? <span className="texto-acento">Creado por ti</span>
             : evento.creado_por_nombre && <span>Creado por {evento.creado_por_nombre}</span>}
         </div>
+        {mostrarOcupacion && (
+          <div className="disponibilidad-evento">
+            <BarraOcupacion evento={evento} />
+            <DisponibilidadEvento evento={evento} />
+          </div>
+        )}
       </div>
       <div className="acciones-evento">
-        <span className="cupos-evento" data-disponibilidad={cupos > 1 ? "disponible" : cupos === 1 ? "limitado" : "lleno"}>
-          {textoCupos}
-        </span>
+        {!mostrarOcupacion && <DisponibilidadEvento evento={evento} />}
         {children}
       </div>
     </article>
