@@ -2,6 +2,9 @@ from django.conf import settings
 from django.db import models
 
 
+RESTRICCION_INSCRIPCION_UNICA = "inscripcion_evento_asistente_unicos"
+
+
 class RegistroConCreador(models.Model):
     creado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -38,6 +41,14 @@ class Inscripcion(RegistroConCreador):
     asistente = models.ForeignKey(Asistente, on_delete=models.PROTECT, related_name="inscripciones")
     fecha_inscripcion = models.DateTimeField(auto_now_add=True)
     asistio = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("evento", "asistente"),
+                name=RESTRICCION_INSCRIPCION_UNICA,
+            ),
+        ]
 
     def __str__(self):
         return f"{self.evento.nombre} - {self.asistente.nombre} - {self.fecha_inscripcion}"
