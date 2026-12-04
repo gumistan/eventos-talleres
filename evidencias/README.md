@@ -1,9 +1,11 @@
 # Evidencias
 
-Ejecuta la carpeta **Evidencias en Render** de la [colección Postman](../colecciones/README.md) en el orden indicado. Guarda una captura de cada respuesta en esta carpeta.
+Las capturas guardadas muestran la secuencia de permisos en Render. El evento creado en el segundo paso tiene ID `13`, el mismo que se usa en el tercero.
 
-- `01-sin-token-401.png` muestra `POST /api/eventos/` sin token y la respuesta `401`.
-- `02-con-token-201.png` muestra `POST /api/eventos/` con la cuenta A y la respuesta `201` que incluye el ID del evento creado.
-- `03-otro-usuario-403.png` muestra `PATCH /api/eventos/{id}/` con la cuenta B sobre ese mismo evento y la respuesta `403`.
+- `POST /api/eventos/` sin token devuelve `401`. [01-sin-token-401.png](01-sin-token-401.png)
+- `POST /api/eventos/` con la cuenta A devuelve `201` con `id: 13` y `creado_por: 2`. [02-con-token-201.png](02-con-token-201.png)
+- `PATCH /api/eventos/13/`, identificado en Postman como la petición de B, devuelve `403` con el mensaje «Solo quien creó este registro puede modificarlo». [03-otro-usuario-403.png](03-otro-usuario-403.png)
 
-En cada captura deben verse el método, la URL de Render y el estado HTTP. Oculta el encabezado `Authorization`, los valores de Vault y cualquier dato personal que no haga falta. Mantén los nombres indicados aunque uses la extensión `.jpg`, `.jpeg` o `.webp`.
+Para confirmar qué cuenta usó cada petición, ejecuta `GET /api/yo/` con A y B. El ID de A debe coincidir con `creado_por` y el de B debe ser distinto. Si necesitas reproducir la secuencia, ejecuta la carpeta **Evidencias en Render** en orden y usa en el PATCH el ID devuelto por el POST autenticado. [Colección de Postman](../colecciones/README.md)
+
+En cada captura deben verse el método, la URL de Render y el estado HTTP. Oculta el encabezado `Authorization`, los valores de Vault y cualquier dato personal que no haga falta. Guarda las capturas en PNG con los nombres indicados arriba.
