@@ -19,6 +19,9 @@ class EventoAdminForm(forms.ModelForm):
 
     def clean_cupo(self):
         cupo = self.cleaned_data["cupo"]
+        if cupo < 1:
+            raise ValidationError("El cupo debe ser al menos 1")
+
         if self.instance.pk is not None:
             # Django mantiene abierta la transacción del formulario hasta guardar.
             evento = bloquear_eventos(self.instance.pk).get(self.instance.pk)
@@ -43,7 +46,7 @@ class InscripcionAdminForm(forms.ModelForm):
                     raise ValidationError("La inscripción ya no existe.")
 
             evento = bloquear_evento_de_inscripcion(datos["evento"].pk, instancia)
-            validar_inscripcion(evento, datos["asistente"].pk, instancia, validar_fecha=False)
+            validar_inscripcion(evento, datos["asistente"].pk, instancia)
         return datos
 
 
@@ -74,8 +77,16 @@ class AsistenteAdmin(RegistroAdmin):
 @admin.register(Inscripcion)
 class InscripcionAdmin(RegistroAdmin):
     form = InscripcionAdminForm
+    readonly_fields = RegistroAdmin.readonly_fields + ("asistio",)
     list_display = ("evento__nombre", "asistente__correo", "fecha_inscripcion", "asistio")
     ordering = ("fecha_inscripcion",)
     search_fields = ("asistente__nombre", "asistente__correo", "evento__nombre")
     list_filter = ("evento__nombre", "asistio")
     list_select_related = ("evento", "asistente")
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            # El formulario puede haberse cargado antes de que la API marcara la asistencia.
+            obj.save(update_fields=("evento", "asistente"))
+        else:
+            super().save_model(request, obj, form, change)
