@@ -12,63 +12,96 @@ function InscritosEvento() {
 
 function ListadoInscritos({ id }) {
   const { usuario, cargando: cargandoSesion } = useAuth();
-  const [consulta, setConsulta] = useState(null);
+  const [pagina, setPagina] = useState(1);
+  const [reintento, setReintento] = useState(0);
+  const [detalle, setDetalle] = useState(null);
+  const [estado, setEstado] = useState(null);
   const [errorAccion, setErrorAccion] = useState(null);
   const [actualizando, setActualizando] = useState(null);
   const [asistenciasConfirmadas, setAsistenciasConfirmadas] = useState(() => new Set());
 
   useEffect(() => {
     const control = new AbortController();
+
+    apiFetch(`/api/eventos/${id}/`, { public: true, signal: control.signal })
+      .then((evento) => {
+        if (!control.signal.aborted) setDetalle({ evento });
+      })
+      .catch((err) => {
+        if (!control.signal.aborted) {
+          setDetalle({ error: err.data?.detail || err.message || "No se pudo cargar el evento." });
+        }
+      });
+
+    return () => control.abort();
+  }, [id]);
+
+  useEffect(() => {
+    const control = new AbortController();
     const opciones = { signal: control.signal };
-    const ruta = `/api/eventos/${id}/inscritos/`;
+    const ruta = `/api/eventos/${id}/inscritos/?page=${pagina}`;
+    const solicitud = { pagina, usuario, reintento };
 
     async function consultarInscritos() {
       try {
-        const respuesta = await apiFetch(ruta, { ...opciones, public: !usuario });
-        return { inscritos: respuesta.results || [], usuario };
+        const datos = await apiFetch(ruta, { ...opciones, public: !usuario });
+        return { datos, usuario };
       } catch (err) {
         if (control.signal.aborted || !usuario || ![401, 403].includes(err.status)) {
           throw err;
         }
 
-        const respuesta = await apiFetch(ruta, { ...opciones, public: true });
+        const datos = await apiFetch(ruta, { ...opciones, public: true });
         return {
-          inscritos: respuesta.results || [],
+          datos,
           usuario: null,
           error: err.data?.detail || err.message,
         };
       }
     }
 
-    Promise.all([
-      apiFetch(`/api/eventos/${id}/`, { ...opciones, public: true }),
-      consultarInscritos(),
-    ])
-      .then(([evento, datos]) => {
-        if (!control.signal.aborted) setConsulta({ evento, ...datos });
+    consultarInscritos()
+      .then((resultado) => {
+        if (!control.signal.aborted) {
+          setEstado({ ...solicitud, consulta: { ...resultado, pagina } });
+        }
       })
       .catch((err) => {
         if (control.signal.aborted) return;
 
-        setConsulta((anterior) => ({
-          ...anterior,
-          usuario: null,
+        setEstado((anterior) => ({
+          ...solicitud,
+          consulta: anterior?.consulta,
           error: err.data?.detail || err.message || "No se pudieron cargar los inscritos.",
         }));
       });
 
     return () => control.abort();
-  }, [id, usuario]);
+  }, [id, pagina, reintento, usuario]);
 
-  const evento = consulta?.evento;
-  const inscritos = consulta?.inscritos || [];
+  const consulta = estado?.consulta;
+  const datos = consulta?.datos;
+  const inscritos = datos?.results ?? [];
+  const cargando =
+    estado?.pagina !== pagina || estado.usuario !== usuario ||
+    estado.reintento !== reintento;
+  const errorCarga = cargando ? "" : estado.error;
   const puedeMarcar =
-    !cargandoSesion && Boolean(usuario) && consulta?.usuario === usuario;
+    !cargando && !errorCarga && !cargandoSesion && Boolean(usuario) &&
+    consulta?.usuario === usuario;
   const mostrarAcciones =
     puedeMarcar && inscritos.some((inscrito) => inscrito.es_creador === true);
-  const error = errorAccion && errorAccion.usuario === usuario
+  const error = errorAccion && errorAccion.usuario === usuario && errorAccion.pagina === consulta?.pagina
     ? errorAccion.mensaje
-    : consulta?.error;
+    : (!cargando && !errorCarga && consulta?.error) || detalle?.error;
+
+  function cambiarPagina(nuevaPagina) {
+    if (nuevaPagina === pagina) {
+      setReintento((intento) => intento + 1);
+    } else {
+      setPagina(nuevaPagina);
+    }
+  }
 
   async function marcarAsistencia(inscrito) {
     const inscripcionId = inscrito.inscripcion_id;
@@ -91,6 +124,7 @@ function ListadoInscritos({ id }) {
       asistenciaConfirmada = err.status === 400 && Boolean(mensajeAsistio);
       setErrorAccion({
         usuario,
+        pagina: consulta.pagina,
         mensaje: [err.data?.detail, mensajeAsistio].filter(Boolean).join(" ") ||
           err.message || "No se pudo registrar la asistencia.",
       });
@@ -110,7 +144,9 @@ function ListadoInscritos({ id }) {
             <h1 className="text-2xl font-bold text-gray-800">
               Personas inscritas
             </h1>
-            {evento && <p className="text-gray-500 mt-1">{evento.nombre}</p>}
+            {detalle?.evento && (
+              <p className="text-gray-500 mt-1">{detalle.evento.nombre}</p>
+            )}
           </div>
 
           <Link
@@ -123,9 +159,22 @@ function ListadoInscritos({ id }) {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8">
-        {!consulta && (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            Cargando personas inscritas...
+        {cargando && (
+          <div role="status" className="bg-white rounded-xl shadow p-4 mb-6 text-center">
+            Cargando personas inscritas de la página {pagina}…
+          </div>
+        )}
+
+        {errorCarga && (
+          <div className="bg-red-100 text-red-700 p-5 rounded-xl mb-6">
+            <p role="alert">{errorCarga}</p>
+            <button
+              type="button"
+              onClick={() => cambiarPagina(pagina)}
+              className="mt-2 font-medium underline"
+            >
+              Reintentar
+            </button>
           </div>
         )}
 
@@ -135,22 +184,22 @@ function ListadoInscritos({ id }) {
           </div>
         )}
 
-        {evento && inscritos.length === 0 && (
+        {datos && datos.count === 0 && (
           <div className="bg-white rounded-xl shadow p-8 text-center">
             <h2 className="text-xl font-semibold text-gray-800">
-              Todavía no hay personas inscritas
+              Lista de inscritos ({datos.count})
             </h2>
             <p className="text-gray-600 mt-2">
-              Cuando alguien se inscriba, aparecerá en esta lista.
+              Todavía no hay personas inscritas.
             </p>
           </div>
         )}
 
-        {inscritos.length > 0 && (
+        {datos && datos.count > 0 && (
           <div className="bg-white rounded-xl shadow overflow-hidden">
             <div className="p-6 border-b">
               <h2 className="text-lg font-semibold text-gray-800">
-                Lista de inscritos ({inscritos.length})
+                Lista de inscritos ({datos.count})
               </h2>
             </div>
 
@@ -221,6 +270,29 @@ function ListadoInscritos({ id }) {
                 </tbody>
               </table>
             </div>
+
+            <nav
+              aria-label="Páginas de inscritos"
+              className="flex flex-wrap items-center justify-end gap-4 border-t px-6 py-4"
+            >
+              <button
+                type="button"
+                disabled={cargando || !datos.previous}
+                onClick={() => cambiarPagina(consulta.pagina - 1)}
+                className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              <span>Página {consulta.pagina}</span>
+              <button
+                type="button"
+                disabled={cargando || !datos.next}
+                onClick={() => cambiarPagina(consulta.pagina + 1)}
+                className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </nav>
           </div>
         )}
       </main>
