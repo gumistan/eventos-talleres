@@ -25,6 +25,7 @@ export default function DetalleEvento() {
   const [inscripcionConfirmada, setInscripcionConfirmada] = useState(null);
   const [eliminacion, setEliminacion] = useState(null);
   const borrado = useRef(null);
+  const avisoInscripcion = useRef(null);
 
   const consulta = resultado?.id === id && resultado.usuario === usuario && resultado.revision === revision
     ? resultado
@@ -51,7 +52,7 @@ export default function DetalleEvento() {
         if (!control.signal.aborted) {
           const error = err.status === 404
             ? "El evento que buscas no existe."
-            : err.message || "No se pudo cargar el evento.";
+            : err.data?.detail || "No se pudo cargar el evento. Inténtalo de nuevo.";
           setResultado({ ...solicitud, error });
         }
       }
@@ -60,6 +61,12 @@ export default function DetalleEvento() {
     cargarDetalle();
     return () => control.abort();
   }, [id, ruta, usuario, revision]);
+
+  useEffect(() => {
+    if (inscripcionConfirmada?.id === id && inscripcionConfirmada.usuario === usuario) {
+      avisoInscripcion.current?.focus();
+    }
+  }, [id, inscripcionConfirmada, usuario]);
 
   useEffect(() => () => {
     borrado.current?.abort();
@@ -79,7 +86,7 @@ export default function DetalleEvento() {
       if (!control.signal.aborted) navigate(lista);
     } catch (err) {
       if (!control.signal.aborted) {
-        const error = err.data?.detail || erroresEliminar[err.status] || err.message || "No se pudo eliminar el evento.";
+        const error = err.data?.detail || erroresEliminar[err.status] || "No se pudo eliminar el evento. Inténtalo de nuevo.";
         setEliminacion({ id, usuario, error });
       }
     } finally {
@@ -97,10 +104,10 @@ export default function DetalleEvento() {
       <article className="panel-maqueta" aria-labelledby={evento ? "titulo-detalle" : undefined}>
         <Link to={lista} className="enlace-volver">Volver a eventos</Link>
         {!consulta ? (
-          <p role="status">Cargando evento…</p>
+          <p className="estado-pantalla" data-estado="carga" role="status">Cargando evento…</p>
         ) : consulta.error ? (
-          <div className="estado-eventos">
-            <p className="texto-error" role="alert">{consulta.error}</p>
+          <div className="estado-pantalla" data-estado="error">
+            <p role="alert">{consulta.error}</p>
             <button type="button" className="boton-maqueta" onClick={() => setRevision((valor) => valor + 1)}>
               Reintentar
             </button>
@@ -158,7 +165,9 @@ export default function DetalleEvento() {
           </div>
         )}
         {inscripcionConfirmada?.id === id && inscripcionConfirmada.usuario === usuario && (
-          <p className="estado-eventos texto-exito" role="status">Tu inscripción se realizó correctamente.</p>
+          <p ref={avisoInscripcion} tabIndex={-1} className="aviso-exito" role="status">
+            Tu inscripción se realizó correctamente.
+          </p>
         )}
       </article>
     </main>

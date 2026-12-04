@@ -1,7 +1,7 @@
 
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 function Login() {
   const { iniciarSesion } = useAuth();
@@ -10,49 +10,50 @@ function Login() {
 
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
+  const enviando = useRef(false);
 
   const manejarLogin = async () => {
-    try {
-      setCargando(true);
-      setError("");
+    if (enviando.current) return;
+    enviando.current = true;
+    setCargando(true);
+    setError("");
 
+    try {
       await iniciarSesion();
 
       const destino = location.state?.from || "/eventos";
       navigate(destino, { replace: true });
-    } catch (error) {
-      console.error(error);
+    } catch {
       setError("No fue posible iniciar sesión. Inténtalo nuevamente.");
     } finally {
+      enviando.current = false;
       setCargando(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="bg-white p-8 rounded-xl shadow-md w-full max-w-md text-center">
-        <h1 className="text-2xl font-bold mb-3">
-          Eventos y Talleres UFPS
-        </h1>
-
-        <p className="text-gray-600 mb-6">
-          Inicia sesión para acceder a tu cuenta.
-        </p>
+    <main className="contenedor-maqueta acceso-maqueta">
+      <section className="panel-maqueta estado-pantalla" aria-labelledby="titulo-login">
+        <h1 id="titulo-login" className="titulo-maqueta">Inicia sesión para continuar</h1>
+        <p>{location.state?.from
+          ? "Entra con Google y volverás a la página que estabas visitando."
+          : "Entra con Google para acceder a tu cuenta."}</p>
 
         <button
           type="button"
           onClick={manejarLogin}
           disabled={cargando}
-          className="w-full border rounded-lg py-3 hover:bg-gray-100 disabled:opacity-50"
+          className="boton-maqueta boton-formulario"
         >
-          {cargando ? "Ingresando..." : "Continuar con Google"}
+          <span className="icono-google" aria-hidden="true" />
+          {cargando ? "Ingresando…" : "Continuar con Google"}
         </button>
 
         {error && (
-          <p role="alert" className="text-red-600 mt-4">{error}</p>
+          <p role="alert" className="aviso-error">{error}</p>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

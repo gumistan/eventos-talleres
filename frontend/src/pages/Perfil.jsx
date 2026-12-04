@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../services/api";
 import MisEventos from "../components/MisEventos";
@@ -11,6 +11,8 @@ function Perfil() {
 }
 
 function PerfilAsistente({ usuario }) {
+  const [intento, setIntento] = useState(0);
+  const envio = useRef(null);
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [creando, setCreando] = useState(false);
@@ -63,7 +65,7 @@ function PerfilAsistente({ usuario }) {
           });
           setCreando(true);
         } else {
-          setError(err.message || "No se pudo cargar el perfil.");
+          setError(err.data?.detail || "Revisa tu conexión e inténtalo de nuevo.");
         }
       } finally {
         if (!control.signal.aborted) setCargando(false);
@@ -72,7 +74,15 @@ function PerfilAsistente({ usuario }) {
 
     cargarPerfil();
     return () => control.abort();
-  }, [usuario]);
+  }, [intento, usuario]);
+
+  useEffect(() => () => envio.current?.abort(), []);
+
+  function reintentar() {
+    setCargando(true);
+    setError("");
+    setIntento((valor) => valor + 1);
+  }
 
   function manejarCambio(e) {
     const { name, value } = e.target;
@@ -82,7 +92,10 @@ function PerfilAsistente({ usuario }) {
 
   async function guardarCambios(e) {
     e.preventDefault();
+    if (envio.current) return;
 
+    const control = new AbortController();
+    envio.current = control;
     setGuardando(true);
     setError("");
     setErroresCampos({});
@@ -98,12 +111,14 @@ function PerfilAsistente({ usuario }) {
         creando ? "/api/asistentes/" : "/api/asistentes/mi-asistente/",
         {
           method: creando ? "POST" : "PATCH",
+          signal: control.signal,
           body: JSON.stringify(
             creando ? { ...cambios, correo: usuario.email } : cambios
           ),
         }
       );
 
+      if (control.signal.aborted) return;
       setDatos(resultado);
       setCreando(false);
       setEditando(false);
@@ -114,6 +129,7 @@ function PerfilAsistente({ usuario }) {
           : "Perfil actualizado correctamente."
       );
     } catch (err) {
+      if (control.signal.aborted) return;
       const campos = {};
       for (const campo of Object.keys(formulario)) {
         const mensajes = err.data?.[campo];
@@ -123,16 +139,17 @@ function PerfilAsistente({ usuario }) {
       }
       setErroresCampos(campos);
       if (err.data?.detail || !Object.keys(campos).length) {
-        setError(err.data?.detail || err.message || "No se pudieron guardar los cambios.");
+        setError(err.data?.detail || "No se pudieron guardar los cambios. Inténtalo de nuevo.");
       }
     } finally {
-      setGuardando(false);
+      envio.current = null;
+      if (!control.signal.aborted) setGuardando(false);
     }
   }
 
   function mostrarError(campo) {
     return erroresCampos[campo] ? (
-      <p id={`perfil-${campo}-error`} role="alert" className="text-red-600 text-sm mt-1">
+      <p id={`perfil-${campo}-error`} role="alert" className="error-campo">
         {erroresCampos[campo]}
       </p>
     ) : null;
@@ -141,7 +158,7 @@ function PerfilAsistente({ usuario }) {
   const volverAEventos = (
     <Link
       to="/eventos"
-      className="boton-maqueta mb-5"
+      className="enlace-volver"
     >
       Volver a eventos
     </Link>
@@ -149,183 +166,184 @@ function PerfilAsistente({ usuario }) {
 
   if (cargando) {
     return (
-      <div className="p-8">
-        {volverAEventos}
-        <p role="status">Cargando perfil...</p>
-      </div>
+      <main className="contenedor-maqueta">
+        <section className="panel-maqueta estado-pantalla" data-estado="carga">
+          {volverAEventos}
+          <p role="status">Cargando perfil…</p>
+        </section>
+      </main>
     );
   }
 
   if (error && !datos && !creando) {
     return (
-      <div className="p-8">
-        {volverAEventos}
-        {usuario?.email && <p>Cuenta de Google: {usuario.email}</p>}
-        <p role="alert" className="text-red-600">{error}</p>
-      </div>
+      <main className="contenedor-maqueta">
+        <section className="panel-maqueta estado-pantalla" data-estado="error">
+          <h1 className="titulo-maqueta">No se pudo cargar tu perfil</h1>
+          <p role="alert">{error}</p>
+          <button type="button" className="boton-maqueta" onClick={reintentar}>Reintentar</button>
+          {volverAEventos}
+        </section>
+      </main>
     );
   }
 
   return (
-    <div className="pagina-maqueta">
-      <div className="contenedor-maqueta space-y-5">
+    <main className="contenedor-maqueta space-y-5">
+      <section className="panel-maqueta" aria-labelledby="titulo-perfil">
+        {volverAEventos}
 
-        <div className="panel-maqueta">
-          {volverAEventos}
-
-          <div className="flex items-center gap-4 mb-6">
-            {usuario?.photoURL ? (
-              <img
-                src={usuario.photoURL}
-                alt="Foto de perfil"
-                className="avatar-maqueta avatar-perfil"
-              />
-            ) : (
-              <div className="avatar-maqueta avatar-perfil">
-                {iniciales}
-              </div>
-            )}
-
-            <div>
-              <h1 className="titulo-maqueta">
-                {creando ? "Crear mi perfil de asistente" : "Mi perfil"}
-              </h1>
-              <p className="text-gray-500">
-                {usuario?.email}
-              </p>
-            </div>
-          </div>
-
-          {mensaje && (
-            <p className="mb-4 bg-green-100 text-green-700 p-3 rounded-lg">
-              {mensaje}
-            </p>
-          )}
-
-          {error && (
-            <p role="alert" className="mb-4 bg-red-100 text-red-700 p-3 rounded-lg">
-              {error}
-            </p>
-          )}
-
-          {creando || editando ? (
-            <form onSubmit={guardarCambios}>
-              <div className="mb-4">
-                <label htmlFor="perfil-nombre" className="block font-medium mb-1">
-                  Nombre completo
-                </label>
-                <input
-                  id="perfil-nombre"
-                  type="text"
-                  name="nombre"
-                  value={formulario.nombre}
-                  onChange={manejarCambio}
-                  required
-                  aria-invalid={Boolean(erroresCampos.nombre)}
-                  aria-describedby={erroresCampos.nombre ? "perfil-nombre-error" : undefined}
-                  className="w-full border rounded-lg p-3"
-                />
-                {mostrarError("nombre")}
-              </div>
-
-              <div className="mb-4">
-                <label htmlFor="perfil-correo" className="block font-medium mb-1">
-                  Correo electrónico
-                </label>
-                <input
-                  id="perfil-correo"
-                  type="email"
-                  name="correo"
-                  value={formulario.correo}
-                  readOnly
-                  aria-invalid={Boolean(erroresCampos.correo)}
-                  aria-describedby={erroresCampos.correo ? "perfil-correo-error" : undefined}
-                  className="w-full border rounded-lg p-3"
-                />
-                {mostrarError("correo")}
-              </div>
-
-              <div className="mb-6">
-                <label htmlFor="perfil-programa" className="block font-medium mb-1">
-                  Programa académico
-                </label>
-                <input
-                  id="perfil-programa"
-                  type="text"
-                  name="programa"
-                  value={formulario.programa}
-                  onChange={manejarCambio}
-                  required
-                  aria-invalid={Boolean(erroresCampos.programa)}
-                  aria-describedby={erroresCampos.programa ? "perfil-programa-error" : undefined}
-                  className="w-full border rounded-lg p-3"
-                />
-                {mostrarError("programa")}
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="submit"
-                  disabled={guardando}
-                  className="boton-maqueta boton-principal"
-                >
-                  {guardando
-                    ? "Guardando..."
-                    : creando
-                    ? "Crear perfil"
-                    : "Guardar cambios"}
-                </button>
-
-                {editando && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormulario({
-                        nombre: datos.nombre,
-                        correo: datos.correo,
-                        programa: datos.programa,
-                      });
-                      setEditando(false);
-                      setError("");
-                      setErroresCampos({});
-                    }}
-                    className="boton-maqueta"
-                  >
-                    Cancelar
-                  </button>
-                )}
-              </div>
-            </form>
+        <div className="perfil-identidad">
+          {usuario?.photoURL ? (
+            <img
+              src={usuario.photoURL}
+              alt="Foto de perfil"
+              className="avatar-maqueta avatar-perfil"
+            />
           ) : (
-            <>
-              <div className="space-y-4">
-                <p>
-                  <strong>Nombre:</strong> {datos.nombre}
-                </p>
-                <p>
-                  <strong>Correo:</strong> {datos.correo}
-                </p>
-                <p>
-                  <strong>Programa:</strong> {datos.programa}
-                </p>
-              </div>
-
-              <button
-                onClick={() => {
-                  setEditando(true);
-                  setMensaje("");
-                }}
-                className="boton-maqueta mt-6"
-              >
-                Editar perfil
-              </button>
-            </>
+            <div className="avatar-maqueta avatar-perfil">
+              {iniciales}
+            </div>
           )}
+
+          <div>
+            <h1 id="titulo-perfil" className="titulo-maqueta">
+              {creando ? "Crear mi perfil de asistente" : "Mi perfil"}
+            </h1>
+            <p className="subtitulo-maqueta">
+              {usuario?.email}
+            </p>
+          </div>
         </div>
 
-        <MisEventos />
-      </div>
-    </div>
+        {mensaje && (
+          <p className="aviso-exito" role="status">
+            {mensaje}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="aviso-error">
+            {error}
+          </p>
+        )}
+
+        {creando || editando ? (
+          <form onSubmit={guardarCambios} className="formulario-maqueta" aria-busy={guardando}>
+            <div className="campo-formulario">
+              <label htmlFor="perfil-nombre">
+                Nombre completo
+              </label>
+              <input
+                id="perfil-nombre"
+                type="text"
+                name="nombre"
+                value={formulario.nombre}
+                onChange={manejarCambio}
+                required
+                aria-invalid={Boolean(erroresCampos.nombre)}
+                aria-describedby={erroresCampos.nombre ? "perfil-nombre-error" : undefined}
+              />
+              {mostrarError("nombre")}
+            </div>
+
+            <div className="campo-formulario">
+              <label htmlFor="perfil-correo">
+                Correo electrónico
+              </label>
+              <input
+                id="perfil-correo"
+                type="email"
+                name="correo"
+                value={formulario.correo}
+                readOnly
+                aria-invalid={Boolean(erroresCampos.correo)}
+                aria-describedby={erroresCampos.correo ? "perfil-correo-error" : undefined}
+              />
+              {mostrarError("correo")}
+            </div>
+
+            <div className="campo-formulario">
+              <label htmlFor="perfil-programa">
+                Programa académico
+              </label>
+              <input
+                id="perfil-programa"
+                type="text"
+                name="programa"
+                value={formulario.programa}
+                onChange={manejarCambio}
+                required
+                aria-invalid={Boolean(erroresCampos.programa)}
+                aria-describedby={erroresCampos.programa ? "perfil-programa-error" : undefined}
+              />
+              {mostrarError("programa")}
+            </div>
+
+            <div className="acciones-evento justify-start">
+              <button
+                type="submit"
+                disabled={guardando}
+                className="boton-maqueta boton-principal"
+              >
+                {guardando
+                  ? "Guardando…"
+                  : creando
+                  ? "Crear perfil"
+                  : "Guardar cambios"}
+              </button>
+
+              {editando && (
+                <button
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => {
+                    setFormulario({
+                      nombre: datos.nombre,
+                      correo: datos.correo,
+                      programa: datos.programa,
+                    });
+                    setEditando(false);
+                    setError("");
+                    setErroresCampos({});
+                  }}
+                  className="boton-maqueta"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="space-y-4">
+              <p>
+                <strong>Nombre:</strong> {datos.nombre}
+              </p>
+              <p>
+                <strong>Correo:</strong> {datos.correo}
+              </p>
+              <p>
+                <strong>Programa:</strong> {datos.programa}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditando(true);
+                setMensaje("");
+              }}
+              className="boton-maqueta mt-6"
+            >
+              Editar perfil
+            </button>
+          </>
+        )}
+      </section>
+
+      <MisEventos />
+    </main>
   );
 }
 

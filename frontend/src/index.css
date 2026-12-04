@@ -262,6 +262,7 @@ body {
 
 .nombre-cuenta {
   min-width: 0;
+  max-width: 13.125rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -574,7 +575,7 @@ body {
   background: var(--papel);
 }
 
-.detalle-cupos h2,
+.detalle-cupos > div > h2,
 .subtitulo-maqueta {
   color: var(--texto-secundario);
   font: .8125rem var(--fuente-texto);
@@ -645,6 +646,149 @@ body {
 
 .paginacion-inscritos { justify-content: flex-end; }
 
+.formulario-maqueta,
+.campo-formulario,
+.acciones-formulario {
+  display: grid;
+  gap: .875rem;
+}
+
+.campo-formulario {
+  min-width: 0;
+  gap: .3rem;
+}
+
+.campo-formulario label { font-weight: 600; }
+
+.campo-formulario :is(input, textarea, select) { min-width: 0; }
+.campo-formulario input[readonly] { background: var(--papel); }
+
+.campos-en-linea {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.campo-cupo { max-width: 200px; }
+.error-campo { color: var(--error); font-size: .8125rem; }
+
+.boton-formulario {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.boton-peligro-solido {
+  border-color: var(--error);
+  background: var(--error);
+  color: var(--sobre-acento);
+}
+
+.dialogo-inscripcion {
+  position: fixed;
+  inset: 0;
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--tinta);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+}
+
+.dialogo-inscripcion::backdrop { background: rgb(8 13 23 / 62%); }
+.dialogo-inscripcion .subtitulo-maqueta { margin-top: .25rem; overflow-wrap: anywhere; }
+
+.acciones-dialogo {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.acciones-dialogo .boton-maqueta:not(.boton-principal) { background: var(--papel); }
+
+.dialogo-inscripcion h2:focus-visible,
+.aviso-exito:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 3px;
+}
+
+.aviso-info,
+.aviso-exito {
+  padding: .625rem .875rem;
+  border-radius: 10px;
+  font-size: .875rem;
+}
+
+.aviso-info { background: var(--acento-suave); color: var(--acento); }
+.aviso-exito { background: var(--exito-suave); color: var(--exito); }
+.lista-eventos > .aviso-exito,
+.perfil-identidad ~ :is(.aviso-exito, .aviso-error) { margin-bottom: .875rem; }
+.detalle-columnas + .aviso-exito { margin-top: .875rem; }
+.formulario-maqueta .aviso-error { margin-bottom: 0; }
+
+.acceso-maqueta {
+  display: grid;
+  place-items: center;
+}
+
+.acceso-maqueta > .panel-maqueta { width: min(100%, 27rem); }
+
+.estado-pantalla {
+  display: grid;
+  gap: .625rem;
+  align-content: start;
+  justify-items: start;
+  color: var(--texto-secundario);
+}
+
+.estado-pantalla h1,
+.estado-pantalla h2 { color: var(--tinta); }
+
+.estado-pantalla[data-estado="error"] {
+  padding: 1rem;
+  border-radius: 10px;
+  background: var(--error-suave);
+  color: var(--error);
+}
+
+.estado-pantalla[data-estado="error"] h2 { color: var(--error); }
+.estado-pantalla[data-estado="vacio"].eventos-vacios { justify-items: center; }
+.eventos-vacios.estado-pantalla button { margin: 0; }
+
+.estado-pantalla[data-estado="carga"]::after {
+  content: "";
+  width: min(100%, 18rem);
+  height: 8px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--borde), var(--papel), var(--borde));
+  background-size: 200% 100%;
+  animation: estado-cargando 1.4s linear infinite;
+}
+
+@keyframes estado-cargando { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .estado-pantalla[data-estado="carga"]::after { animation: none; }
+}
+
+.perfil-identidad {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.tarjetas-inscripciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.tarjetas-inscripciones .titulo-tabla { margin-top: 0; }
+
 @media (max-width: 640px) {
   html { scroll-padding-block-start: 10rem; }
 
@@ -655,7 +799,8 @@ body {
   .filtros-eventos,
   .filtros-eventos:has(select),
   .hero-eventos .filtros-eventos,
-  .detalle-columnas {
+  .detalle-columnas,
+  .campos-en-linea {
     grid-template-columns: 1fr;
   }
 

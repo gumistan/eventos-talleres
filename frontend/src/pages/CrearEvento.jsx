@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../services/api";
 
@@ -16,8 +16,11 @@ function CrearEvento() {
     cupo: "",
   });
 
+  const solicitud = useRef(null);
   const [cargando, setCargando] = useState(false);
   const [errores, setErrores] = useState({});
+
+  useEffect(() => () => solicitud.current?.abort(), []);
 
   function manejarCambio(e) {
     const { name, value } = e.target;
@@ -36,6 +39,7 @@ function CrearEvento() {
 
   async function manejarEnvio(e) {
     e.preventDefault();
+    if (solicitud.current) return;
     setErrores({});
 
     if (Number(formulario.cupo) < 1) {
@@ -55,11 +59,15 @@ function CrearEvento() {
       return;
     }
 
+    const control = new AbortController();
+    solicitud.current = control;
+    setCargando(true);
+
     try {
-      setCargando(true);
 
       await apiFetch("/api/eventos/", {
         method: "POST",
+        signal: control.signal,
         body: JSON.stringify({
           ...formulario,
           cupo: Number(formulario.cupo),
@@ -67,8 +75,9 @@ function CrearEvento() {
         }),
       });
 
-      navigate(lista);
+      if (!control.signal.aborted) navigate(lista);
     } catch (err) {
+      if (control.signal.aborted) return;
       const datos = err.data;
 
       if (datos && typeof datos === "object" && !Array.isArray(datos)) {
@@ -93,50 +102,41 @@ function CrearEvento() {
         setErrores(
           Object.keys(erroresCampos).length > 0
             ? erroresCampos
-            : { general: err.message || "No se pudo crear el evento." }
+            : { general: "No se pudo crear el evento. Inténtalo de nuevo." }
         );
       } else {
         setErrores({
-          general: err.message || "No se pudo crear el evento.",
+          general: "No se pudo crear el evento. Inténtalo de nuevo.",
         });
       }
     } finally {
-      setCargando(false);
+      solicitud.current = null;
+      if (!control.signal.aborted) setCargando(false);
     }
   }
 
   function mostrarError(campo) {
     return errores[campo] ? (
-      <p id={`crear-evento-${campo}-error`} role="alert" className="text-red-600 text-sm mt-1">
+      <p id={`crear-evento-${campo}-error`} role="alert" className="error-campo">
         {errores[campo]}
       </p>
     ) : null;
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-white shadow">
-        <div className="max-w-4xl mx-auto px-6 py-5 flex justify-between items-center">
-          <h1 className="text-2xl font-bold text-gray-800">
-            Crear evento
-          </h1>
-
-          <Link
-            to={lista}
-            className="text-blue-600 hover:text-blue-800"
-          >
-            Volver a eventos
-          </Link>
+    <main className="contenedor-maqueta">
+      <section className="panel-maqueta" aria-labelledby="titulo-crear-evento">
+        <div className="encabezado-panel">
+          <h1 id="titulo-crear-evento">Crear evento</h1>
+          <Link to={lista} className="enlace-volver">Volver a eventos</Link>
         </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-6 py-8">
         <form
           onSubmit={manejarEnvio}
-          className="bg-white rounded-xl shadow p-6 space-y-5"
+          aria-busy={cargando}
+          className="formulario-maqueta"
         >
-          <div>
-            <label htmlFor="crear-evento-nombre" className="block text-sm font-medium text-gray-700 mb-2">
+          <div className="campo-formulario">
+            <label htmlFor="crear-evento-nombre">
               Nombre del evento
             </label>
             <input
@@ -149,13 +149,12 @@ function CrearEvento() {
               onChange={manejarCambio}
               required
               maxLength={120}
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
             {mostrarError("nombre")}
           </div>
 
-          <div>
-            <label htmlFor="crear-evento-descripcion" className="block text-sm font-medium text-gray-700 mb-2">
+          <div className="campo-formulario">
+            <label htmlFor="crear-evento-descripcion">
               Descripción
             </label>
             <textarea
@@ -165,51 +164,50 @@ function CrearEvento() {
               aria-describedby={errores.descripcion ? "crear-evento-descripcion-error" : undefined}
               value={formulario.descripcion}
               onChange={manejarCambio}
-              rows="4"
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
+              rows="3"
             />
             {mostrarError("descripcion")}
           </div>
 
-          <div>
-            <label htmlFor="crear-evento-fecha" className="block text-sm font-medium text-gray-700 mb-2">
-              Fecha y hora
-            </label>
-            <input
-              type="datetime-local"
-              name="fecha"
-              id="crear-evento-fecha"
-              aria-invalid={Boolean(errores.fecha)}
-              aria-describedby={errores.fecha ? "crear-evento-fecha-error" : undefined}
-              value={formulario.fecha}
-              onChange={manejarCambio}
-              required
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("fecha")}
+          <div className="campos-en-linea">
+            <div className="campo-formulario">
+              <label htmlFor="crear-evento-fecha">
+                Fecha y hora
+              </label>
+              <input
+                type="datetime-local"
+                name="fecha"
+                id="crear-evento-fecha"
+                aria-invalid={Boolean(errores.fecha)}
+                aria-describedby={errores.fecha ? "crear-evento-fecha-error" : undefined}
+                value={formulario.fecha}
+                onChange={manejarCambio}
+                required
+              />
+              {mostrarError("fecha")}
+            </div>
+
+            <div className="campo-formulario">
+              <label htmlFor="crear-evento-lugar">
+                Lugar
+              </label>
+              <input
+                type="text"
+                name="lugar"
+                id="crear-evento-lugar"
+                aria-invalid={Boolean(errores.lugar)}
+                aria-describedby={errores.lugar ? "crear-evento-lugar-error" : undefined}
+                value={formulario.lugar}
+                onChange={manejarCambio}
+                required
+                maxLength={120}
+              />
+              {mostrarError("lugar")}
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="crear-evento-lugar" className="block text-sm font-medium text-gray-700 mb-2">
-              Lugar
-            </label>
-            <input
-              type="text"
-              name="lugar"
-              id="crear-evento-lugar"
-              aria-invalid={Boolean(errores.lugar)}
-              aria-describedby={errores.lugar ? "crear-evento-lugar-error" : undefined}
-              value={formulario.lugar}
-              onChange={manejarCambio}
-              required
-              maxLength={120}
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-            {mostrarError("lugar")}
-          </div>
-
-          <div>
-            <label htmlFor="crear-evento-cupo" className="block text-sm font-medium text-gray-700 mb-2">
+          <div className="campo-formulario campo-cupo">
+            <label htmlFor="crear-evento-cupo">
               Cupo
             </label>
             <input
@@ -222,13 +220,12 @@ function CrearEvento() {
               onChange={manejarCambio}
               min="1"
               required
-              className="w-full border rounded-lg px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none"
             />
             {mostrarError("cupo")}
           </div>
 
           {errores.general && (
-            <div role="alert" className="bg-red-100 text-red-700 p-4 rounded-lg">
+            <div role="alert" className="aviso-error">
               {errores.general}
             </div>
           )}
@@ -236,13 +233,13 @@ function CrearEvento() {
           <button
             type="submit"
             disabled={cargando}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="boton-maqueta boton-principal boton-formulario"
           >
-            {cargando ? "Publicando..." : "Publicar evento"}
+            {cargando ? "Publicando…" : "Publicar evento"}
           </button>
         </form>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 
