@@ -18,6 +18,7 @@ import CrearEvento from "./pages/CrearEvento";
 import EditarEvento from "./pages/EditarEvento";
 import InscritosEvento from "./pages/InscritosEvento";
 import DetalleEvento from "./pages/DetalleEvento";
+import { FilaEvento, FiltrosEventos, PaginacionEventos } from "./components/ListaEventos";
 import { apiFetch } from "./services/api";
 
 async function obtenerTodos(endpoint) {
@@ -76,7 +77,6 @@ function Inicio() {
 
         const parametros = new URLSearchParams();
         parametros.set("page", pagina);
-
         if (lugar.trim()) {
           parametros.set("lugar", lugar.trim());
         }
@@ -88,11 +88,8 @@ function Inicio() {
 
         if (!activo) return;
 
-        const eventosFuturos = (respuesta.results || []).filter(
-          (evento) => new Date(evento.fecha) >= new Date()
-        );
-
-        setEventos(eventosFuturos);
+        const ahora = new Date();
+        setEventos((respuesta.results || []).filter((evento) => new Date(evento.fecha) >= ahora));
         setTotal(respuesta.count || 0);
         setHaySiguiente(Boolean(respuesta.next));
         setHayAnterior(Boolean(respuesta.previous));
@@ -114,21 +111,19 @@ function Inicio() {
     };
   }, [pagina, lugar, actualizacion, usuario]);
 
-  function formatearFecha(fecha) {
-    return new Date(fecha).toLocaleString("es-CO", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  }
-
   const eventosFiltrados = eventos.filter((evento) => {
     const texto = busqueda.toLowerCase();
-
     return (
       (evento.nombre || "").toLowerCase().includes(texto) ||
       (evento.descripcion || "").toLowerCase().includes(texto)
     );
   });
+
+  function cambiarFiltro(campo, valor) {
+    const actualizar = { busqueda: setBusqueda, lugar: setLugar };
+    actualizar[campo](valor);
+    setPagina(1);
+  }
 
   async function abrirInscripcion(evento) {
     if (!usuario) {
@@ -200,7 +195,7 @@ function Inicio() {
       );
 
       if (yaInscrito) {
-        throw new Error("Ya estas inscrito en este evento.");
+        throw new Error("Ya estás inscrito en este evento.");
       }
 
       await apiFetch("/api/inscripciones/", {
@@ -239,249 +234,96 @@ function Inicio() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col md:flex-row justify-between items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">
-              Eventos y Talleres UFPS
-            </h1>
-
-            <p className="text-gray-500 mt-1">
-              {usuario
-                ? `Bienvenido, ${usuario.displayName || usuario.email}`
-                : "Explora los próximos eventos de la UFPS"}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-4 flex-wrap justify-center">
+    <div className="pagina-maqueta">
+      <header className="barra-maqueta">
+        <div className="barra-contenido">
+          <Link to="/eventos" className="marca-maqueta">Eventos y Talleres UFPS</Link>
+          <nav className="acciones-cuenta" aria-label="Cuenta">
             {usuario ? (
               <>
-                <Link
-                  to="/perfil"
-                  className="text-blue-600 font-medium hover:underline"
-                >
-                  Mi perfil
+                <Link to="/perfil" className="enlace-perfil" aria-label="Abrir mi perfil">
+                  {usuario.photoURL ? (
+                    <img className="avatar-maqueta" src={usuario.photoURL} alt="" />
+                  ) : (
+                    <span className="avatar-maqueta" aria-hidden="true">
+                      {(usuario.displayName || usuario.email || "U").charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span>{usuario.displayName || usuario.email}</span>
                 </Link>
-
-                <Link
-                  to="/mis-inscripciones"
-                  className="text-blue-600 font-medium hover:underline"
-                >
-                  Mis inscripciones
-                </Link>
-
-                <Link
-                  to="/crear-evento"
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
-                >
-                  Crear evento
-                </Link>
-
-                {usuario.photoURL && (
-                  <img
-                    src={usuario.photoURL}
-                    alt="Foto de perfil"
-                    className="w-11 h-11 rounded-full"
-                  />
-                )}
-
-                <button
-                  onClick={cerrarSesion}
-                  className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
-                >
-                  Cerrar sesión
-                </button>
+                <Link to="/mis-inscripciones" className="boton-maqueta">Mis inscripciones</Link>
+                <button type="button" onClick={cerrarSesion} className="boton-maqueta">Salir</button>
               </>
             ) : (
-              <Link
-                to="/login"
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
-              >
-                Iniciar sesión
-              </Link>
+              <Link to="/login" className="boton-maqueta boton-principal">Entrar con Google</Link>
             )}
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold text-gray-800">
-            Próximos eventos
-          </h2>
-
-          <p className="text-gray-600 mt-2">
-            Explora los eventos y talleres disponibles en la UFPS.
-          </p>
-
-          <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <input
-              type="text"
-              placeholder="Buscar por nombre o descripción..."
-              value={busqueda}
-              onChange={(e) => {
-                setBusqueda(e.target.value);
-                setPagina(1);
-              }}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-
-            <input
-              type="text"
-              placeholder="Filtrar por lugar exacto..."
-              value={lugar}
-              onChange={(e) => {
-                setLugar(e.target.value);
-                setPagina(1);
-              }}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+      <main className="contenedor-maqueta">
+        <section className="panel-maqueta" aria-labelledby="eventos-titulo">
+          <div className="encabezado-panel">
+            <h1 id="eventos-titulo">Próximos eventos</h1>
+            {usuario && (
+              <Link to="/crear-evento" className="boton-maqueta boton-principal">Nuevo evento</Link>
+            )}
           </div>
+          <FiltrosEventos busqueda={busqueda} lugar={lugar} cambiarFiltro={cambiarFiltro} />
 
-          <p className="text-sm text-gray-500 mt-2">
-            Total de eventos registrados: {total}
-          </p>
-        </div>
+          {mensaje && !eventoSeleccionado && (
+            <p className={`estado-eventos ${tipoMensaje === "error" ? "texto-error" : "texto-exito"}`} role="status">
+              {mensaje}
+            </p>
+          )}
 
-        {mensaje && !eventoSeleccionado && (
-          <div
-            className={`mb-6 p-4 rounded-lg ${
-              tipoMensaje === "error"
-                ? "bg-red-100 text-red-700"
-                : "bg-green-100 text-green-700"
-            }`}
-          >
-            {mensaje}
-          </div>
-        )}
-
-        {cargando && (
-          <div className="bg-white p-8 rounded-xl shadow text-center">
-            <p className="text-gray-600">Cargando eventos...</p>
-          </div>
-        )}
-
-        {!cargando && error && (
-          <div className="bg-red-100 text-red-700 p-5 rounded-xl">
-            {error}
-          </div>
-        )}
-
-        {!cargando && !error && eventosFiltrados.length === 0 && (
-          <div className="bg-white p-8 rounded-xl shadow text-center">
-            {busqueda || lugar
-              ? "No se encontraron eventos con esos filtros."
-              : "No hay próximos eventos disponibles."}
-          </div>
-        )}
-
-        {!cargando && !error && eventosFiltrados.length > 0 && (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {cargando ? (
+            <p className="estado-eventos" role="status">Cargando eventos…</p>
+          ) : error ? (
+            <div className="estado-eventos">
+              <p className="texto-error" role="alert">{error}</p>
+              <button className="boton-maqueta" onClick={() => setActualizacion((valor) => valor + 1)}>
+                Reintentar
+              </button>
+            </div>
+          ) : eventosFiltrados.length === 0 ? (
+            <p className="estado-eventos" role="status">
+              {busqueda.trim() || lugar.trim()
+                ? "No se encontraron eventos con esos filtros."
+                : "No hay próximos eventos disponibles."}
+            </p>
+          ) : (
+            <>
               {eventosFiltrados.map((evento) => (
-                <article
-                  key={evento.id}
-                  className="bg-white rounded-xl shadow p-6 flex flex-col"
-                >
-                  <h3 className="text-xl font-bold text-gray-800">
-                    {evento.nombre}
-                  </h3>
-
-                  <p className="text-gray-600 mt-3 flex-grow">
-                    {evento.descripcion}
-                  </p>
-
-                  <div className="border-t mt-5 pt-4 space-y-3">
-                    <p className="text-sm text-gray-600">
-                      <strong>Fecha:</strong> {formatearFecha(evento.fecha)}
-                    </p>
-
-                    <p className="text-sm text-gray-600">
-                      <strong>Lugar:</strong> {evento.lugar}
-                    </p>
-
-                    <p className="text-sm text-gray-600">
-                      <strong>Cupos disponibles:</strong>{" "}
-                      {evento.cupos_disponibles} de {evento.cupo}
-                    </p>
-
-                    {evento.cupos_disponibles > 0 ? (
-                      <span className="inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
-                        Cupos disponibles
-                      </span>
-                    ) : (
-                      <span className="inline-block bg-red-100 text-red-700 px-3 py-1 rounded-full text-sm">
-                        Sin cupos
-                      </span>
-                    )}
-
+                <FilaEvento key={evento.id} evento={evento}>
+                  <Link to={`/eventos/${evento.id}`} className="boton-maqueta">Ver detalles</Link>
+                  {usuario && evento.es_creador && (
+                    <>
+                      <Link to={`/eventos/${evento.id}/editar`} className="boton-maqueta">Editar</Link>
+                      <Link to={`/eventos/${evento.id}/inscritos`} className="boton-maqueta">Ver inscritos</Link>
+                    </>
+                  )}
+                  {evento.cupos_disponibles > 0 && (
                     <button
-                      onClick={() => navigate(`/eventos/${evento.id}`)}
-                      className="w-full border border-blue-600 text-blue-600 px-4 py-2 rounded-lg hover:bg-blue-50"
+                      onClick={() => abrirInscripcion(evento)}
+                      disabled={buscandoAsistente}
+                      className="boton-maqueta boton-principal"
                     >
-                      Ver detalles
+                      Inscribirme
                     </button>
-
-                    {usuario && evento.es_creador && (
-                      <>
-                        <button
-                          onClick={() =>
-                            navigate(`/eventos/${evento.id}/editar`)
-                          }
-                          className="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600"
-                        >
-                          Editar evento
-                        </button>
-
-                        <button
-                          onClick={() =>
-                            navigate(`/eventos/${evento.id}/inscritos`)
-                          }
-                          className="w-full bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
-                        >
-                          Ver inscritos
-                        </button>
-                      </>
-                    )}
-
-                    {evento.cupos_disponibles > 0 && (
-                      <button
-                        onClick={() => abrirInscripcion(evento)}
-                        disabled={buscandoAsistente}
-                        className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
-                      >
-                        {buscandoAsistente ? "Consultando..." : "Inscribirme"}
-                      </button>
-                    )}
-                  </div>
-                </article>
+                  )}
+                </FilaEvento>
               ))}
-            </div>
-
-            <div className="flex justify-center items-center gap-5 mt-10">
-              <button
-                onClick={() => setPagina((actual) => actual - 1)}
-                disabled={!hayAnterior}
-                className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-              >
-                Anterior
-              </button>
-
-              <span className="font-medium text-gray-700">
-                Página {pagina}
-              </span>
-
-              <button
-                onClick={() => setPagina((actual) => actual + 1)}
-                disabled={!haySiguiente}
-                className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
-              >
-                Siguiente
-              </button>
-            </div>
-          </>
-        )}
+              <PaginacionEventos
+                pagina={pagina}
+                total={total}
+                anterior={hayAnterior}
+                siguiente={haySiguiente}
+                cambiarPagina={setPagina}
+              />
+            </>
+          )}
+        </section>
       </main>
 
       {eventoSeleccionado && (
@@ -504,10 +346,12 @@ function Inicio() {
                 Consultando tus datos...
               </p>
             ) : asistenteExistente ? (
-              <div className="mt-5 bg-blue-50 text-blue-800 p-4 rounded-lg">
-                Ya tienes un registro como asistente. Utilizaremos tus datos
-                existentes.
-              </div>
+              !mensaje && (
+                <div className="mt-5 bg-blue-50 text-blue-800 p-4 rounded-lg">
+                  Ya tienes un registro como asistente. Utilizaremos tus datos
+                  existentes.
+                </div>
+              )
             ) : (
               <div className="mt-5">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -526,6 +370,7 @@ function Inicio() {
 
             {mensaje && (
               <div
+                role={tipoMensaje === "error" ? "alert" : "status"}
                 className={`mt-4 p-3 rounded-lg text-sm ${
                   tipoMensaje === "error"
                     ? "bg-red-100 text-red-700"

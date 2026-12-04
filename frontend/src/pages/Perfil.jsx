@@ -2,16 +2,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../services/api";
+import MisEventos from "../components/MisEventos";
 import { useAuth } from "../context/AuthContext";
 
 function Perfil() {
   const { usuario, cargando: cargandoSesion } = useAuth();
 
   const [datos, setDatos] = useState(null);
-  const [eventosCreados, setEventosCreados] = useState([]);
   const [cargando, setCargando] = useState(true);
-  const [cargandoEventos, setCargandoEventos] = useState(true);
-  const [errorEventos, setErrorEventos] = useState("");
   const [creando, setCreando] = useState(false);
   const [editando, setEditando] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -68,45 +66,9 @@ function Perfil() {
     }
   }
 
-  async function cargarEventosCreados() {
-    try {
-      let pagina = 1;
-      let hayMasPaginas = true;
-      let todosLosEventos = [];
-
-      while (hayMasPaginas) {
-        const respuesta = await apiFetch(
-          `/api/eventos/?page=${pagina}`
-        );
-
-        const eventos = Array.isArray(respuesta)
-          ? respuesta
-          : respuesta.results || [];
-
-        todosLosEventos = [...todosLosEventos, ...eventos];
-
-        hayMasPaginas =
-          !Array.isArray(respuesta) && Boolean(respuesta.next);
-
-        pagina++;
-      }
-
-      setEventosCreados(
-        todosLosEventos.filter((evento) => evento.es_creador)
-      );
-    } catch (err) {
-      setErrorEventos(
-        err.message || "No se pudieron cargar tus eventos."
-      );
-    } finally {
-      setCargandoEventos(false);
-    }
-  }
-
   useEffect(() => {
     if (!cargandoSesion && usuario) {
       cargarPerfil();
-      cargarEventosCreados();
     }
   }, [usuario, cargandoSesion]);
 
@@ -165,7 +127,7 @@ function Perfil() {
   const volverAEventos = (
     <Link
       to="/eventos"
-      className="inline-block mb-4 font-medium text-blue-600 hover:underline"
+      className="boton-maqueta mb-5"
     >
       Volver a eventos
     </Link>
@@ -191,10 +153,10 @@ function Perfil() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6">
-      <div className="max-w-3xl mx-auto space-y-6">
+    <div className="pagina-maqueta">
+      <div className="contenedor-maqueta space-y-5">
 
-        <div className="bg-white rounded-xl shadow-md p-8">
+        <div className="panel-maqueta">
           {volverAEventos}
 
           <div className="flex items-center gap-4 mb-6">
@@ -202,16 +164,16 @@ function Perfil() {
               <img
                 src={usuario.photoURL}
                 alt="Foto de perfil"
-                className="w-20 h-20 rounded-full object-cover border"
+                className="avatar-maqueta avatar-perfil"
               />
             ) : (
-              <div className="w-20 h-20 rounded-full bg-blue-600 text-white flex items-center justify-center text-2xl font-bold">
+              <div className="avatar-maqueta avatar-perfil">
                 {iniciales}
               </div>
             )}
 
             <div>
-              <h1 className="text-2xl font-bold">
+              <h1 className="titulo-maqueta">
                 {creando ? "Crear mi perfil de asistente" : "Mi perfil"}
               </h1>
               <p className="text-gray-500">
@@ -273,7 +235,7 @@ function Perfil() {
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                  className="boton-maqueta boton-principal"
                 >
                   {guardando
                     ? "Guardando..."
@@ -294,7 +256,7 @@ function Perfil() {
                       setEditando(false);
                       setError("");
                     }}
-                    className="bg-gray-200 px-5 py-2 rounded-lg hover:bg-gray-300"
+                    className="boton-maqueta"
                   >
                     Cancelar
                   </button>
@@ -320,7 +282,7 @@ function Perfil() {
                   setEditando(true);
                   setMensaje("");
                 }}
-                className="mt-6 bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700"
+                className="boton-maqueta mt-6"
               >
                 Editar perfil
               </button>
@@ -328,75 +290,7 @@ function Perfil() {
           )}
         </div>
 
-        {!creando && (
-          <div className="bg-white rounded-xl shadow-md p-8">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold">
-                Mis eventos creados
-              </h2>
-              <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm">
-                {eventosCreados.length}
-              </span>
-            </div>
-
-            {cargandoEventos ? (
-              <p className="text-gray-500">Cargando tus eventos...</p>
-            ) : errorEventos ? (
-              <p className="text-red-600">{errorEventos}</p>
-            ) : eventosCreados.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-gray-500 mb-4">
-                  Todavía no has creado ningún evento.
-                </p>
-                <Link
-                  to="/crear-evento"
-                  className="inline-block bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  Crear mi primer evento
-                </Link>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {eventosCreados.map((evento) => (
-                  <div
-                    key={evento.id}
-                    className="border rounded-lg p-5"
-                  >
-                    <h3 className="font-bold text-lg mb-2">
-                      {evento.nombre}
-                    </h3>
-
-                    {evento.fecha && (
-                      <p className="text-sm text-gray-600 mb-1">
-                        <strong>Fecha:</strong>{" "}
-                        {new Date(evento.fecha).toLocaleString("es-CO")}
-                      </p>
-                    )}
-
-                    {evento.lugar && (
-                      <p className="text-sm text-gray-600 mb-2">
-                        <strong>Lugar:</strong> {evento.lugar}
-                      </p>
-                    )}
-
-                    {evento.descripcion && (
-                      <p className="text-gray-700 mb-4">
-                        {evento.descripcion}
-                      </p>
-                    )}
-
-                    <Link
-                      to={`/eventos/${evento.id}/editar`}
-                      className="inline-block bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-sm"
-                    >
-                      Administrar evento
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <MisEventos />
       </div>
     </div>
   );
