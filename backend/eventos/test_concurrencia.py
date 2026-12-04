@@ -4,6 +4,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.db import connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature
@@ -14,6 +15,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.serializers import BaseSerializer
 from rest_framework.test import APIClient, APITestCase
 
+from .inscripciones import bloquear_inscripcion
 from .models import Asistente, Evento, Inscripcion
 from .serializers import EventoSerializer
 
@@ -83,9 +85,13 @@ class CupoInscripcionesAdminTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_superuser(username="admin")
+        cls.creador = get_user_model().objects.create_user(username="creador")
         fecha = timezone.now() + timedelta(days=1)
         cls.evento = Evento.objects.create(nombre="Taller lleno", fecha=fecha, lugar="Salón", cupo=2)
         cls.origen = Evento.objects.create(nombre="Otro taller", fecha=fecha, lugar="Salón", cupo=2)
+        cls.pasado = Evento.objects.create(
+            nombre="Taller pasado", fecha=fecha - timedelta(days=2), lugar="Salón", cupo=1
+        )
         cls.asistentes = [
             Asistente.objects.create(
                 nombre=f"Persona {n}", correo=f"p{n}@example.com", programa="Ingeniería"
@@ -95,9 +101,42 @@ class CupoInscripcionesAdminTests(TestCase):
         for asistente in cls.asistentes[:2]:
             Inscripcion.objects.create(evento=cls.evento, asistente=asistente)
         cls.inscripcion = Inscripcion.objects.create(evento=cls.origen, asistente=cls.asistentes[2])
+        cls.historica = Inscripcion.objects.create(
+            evento=cls.pasado, asistente=cls.asistentes[0], creado_por=cls.creador, asistio=True
+        )
 
     def setUp(self):
         self.client.force_login(self.usuario)
+
+    def test_admin_exige_cupo_minimo_al_crear_y_editar_evento(self):
+        datos = {
+            "nombre": "Taller nuevo",
+            "lugar": self.origen.lugar,
+            "fecha_0": self.origen.fecha.date().isoformat(),
+            "fecha_1": "12:00",
+            "cupo": 0,
+            "creado_por": self.creador.pk,
+        }
+        alta = reverse("admin:eventos_evento_add")
+        cambio = reverse("admin:eventos_evento_change", args=[self.origen.pk])
+
+        for ruta in (alta, cambio):
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.post(ruta, datos)
+                self.assertEqual(
+                    respuesta.context["adminform"].form.errors["cupo"],
+                    ["El cupo debe ser al menos 1"],
+                )
+
+        self.assertFalse(Evento.objects.filter(nombre=datos["nombre"]).exists())
+        self.origen.refresh_from_db()
+        self.assertEqual(self.origen.cupo, 2)
+
+        respuesta = self.client.post(alta, {**datos, "cupo": 1})
+        self.assertEqual(respuesta.status_code, 302)
+        evento = Evento.objects.get(nombre=datos["nombre"])
+        self.assertEqual(evento.cupo, 1)
+        self.assertEqual(evento.creado_por_id, self.usuario.pk)
 
     def test_admin_rechaza_reducir_el_cupo_por_debajo_de_los_inscritos(self):
         respuesta = self.client.post(
@@ -136,6 +175,112 @@ class CupoInscripcionesAdminTests(TestCase):
         self.assertEqual(self.evento.inscripciones.count(), 2)
         self.inscripcion.refresh_from_db()
         self.assertEqual(self.inscripcion.evento_id, self.origen.pk)
+
+    def test_admin_rechaza_inscripciones_duplicadas_en_asistente(self):
+        respuesta = self.client.post(
+            reverse("admin:eventos_inscripcion_add"),
+            {"evento": self.evento.pk, "asistente": self.asistentes[0].pk},
+        )
+
+        self.assertEqual(
+            respuesta.context["adminform"].form.errors["asistente"],
+            ["Este asistente ya se encuentra inscrito al evento."],
+        )
+        self.assertEqual(self.evento.inscripciones.count(), 2)
+
+    def test_admin_rechaza_nuevas_combinaciones_en_eventos_pasados(self):
+        cambio_historico = reverse("admin:eventos_inscripcion_change", args=[self.historica.pk])
+        cambio_futuro = reverse("admin:eventos_inscripcion_change", args=[self.inscripcion.pk])
+        casos = (
+            (reverse("admin:eventos_inscripcion_add"), self.asistentes[1], "evento"),
+            (cambio_futuro, self.inscripcion.asistente, "evento"),
+            (cambio_historico, self.asistentes[1], "asistente"),
+        )
+        for ruta, asistente, campo in casos:
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.post(
+                    ruta, {"evento": self.pasado.pk, "asistente": asistente.pk}
+                )
+                self.assertEqual(
+                    respuesta.context["adminform"].form.errors[campo],
+                    ["No es posible inscribirse, el evento ya pasó"],
+                )
+
+        self.assertEqual(self.pasado.inscripciones.count(), 1)
+        self.historica.refresh_from_db()
+        self.inscripcion.refresh_from_db()
+        self.assertEqual(self.historica.asistente_id, self.asistentes[0].pk)
+        self.assertEqual(self.inscripcion.evento_id, self.origen.pk)
+
+    def test_admin_permite_consultar_y_guardar_la_inscripcion_historica(self):
+        ruta = reverse("admin:eventos_inscripcion_change", args=[self.historica.pk])
+        pagina = self.client.get(ruta)
+        self.assertEqual(pagina.status_code, 200)
+        self.assertIn("asistio", pagina.context["adminform"].readonly_fields)
+        self.assertIn("creado_por", pagina.context["adminform"].readonly_fields)
+
+        respuesta = self.client.post(ruta, {
+            "evento": self.pasado.pk,
+            "asistente": self.historica.asistente_id,
+            "asistio": "False",
+            "creado_por": self.usuario.pk,
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.historica.refresh_from_db()
+        self.assertTrue(self.historica.asistio)
+        self.assertEqual(self.historica.creado_por_id, self.creador.pk)
+
+    def test_admin_crea_inscripcion_con_creador_de_la_sesion_y_asistencia_pendiente(self):
+        respuesta = self.client.post(reverse("admin:eventos_inscripcion_add"), {
+            "evento": self.origen.pk,
+            "asistente": self.asistentes[1].pk,
+            "asistio": "on",
+            "creado_por": self.creador.pk,
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        creada = self.origen.inscripciones.get(asistente=self.asistentes[1])
+        self.assertFalse(creada.asistio)
+        self.assertEqual(creada.creado_por_id, self.usuario.pk)
+
+    def test_personal_con_permiso_puede_mover_inscripcion_ajena_a_evento_futuro(self):
+        personal = get_user_model().objects.create_user(username="personal", is_staff=True)
+        permiso = Permission.objects.get(
+            content_type__app_label="eventos", codename="change_inscripcion"
+        )
+        personal.user_permissions.add(permiso)
+        self.client.force_login(personal)
+
+        respuesta = self.client.post(
+            reverse("admin:eventos_inscripcion_change", args=[self.historica.pk]),
+            {"evento": self.origen.pk, "asistente": self.historica.asistente_id},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.historica.refresh_from_db()
+        self.assertEqual(self.historica.evento_id, self.origen.pk)
+        self.assertEqual(self.historica.creado_por_id, self.creador.pk)
+        self.assertTrue(self.historica.asistio)
+
+    def test_admin_conserva_asistencia_marcada_despues_de_cargar_el_registro(self):
+        def registrar_asistencia_antes_del_bloqueo(pk):
+            Inscripcion.objects.filter(pk=pk).update(asistio=True)
+            return bloquear_inscripcion(pk)
+
+        with patch(
+            "eventos.admin.bloquear_inscripcion",
+            side_effect=registrar_asistencia_antes_del_bloqueo,
+        ):
+            respuesta = self.client.post(
+                reverse("admin:eventos_inscripcion_change", args=[self.inscripcion.pk]),
+                {"evento": self.origen.pk, "asistente": self.asistentes[1].pk},
+            )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.inscripcion.refresh_from_db()
+        self.assertTrue(self.inscripcion.asistio)
+        self.assertEqual(self.inscripcion.asistente_id, self.asistentes[1].pk)
 
 
 @skipUnlessDBFeature("has_select_for_update")
