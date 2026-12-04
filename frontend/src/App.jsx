@@ -13,6 +13,7 @@ import {
 
 import { useAuth } from "./context/AuthContext";
 import { AuthProvider } from "./context/AuthProvider";
+import Encabezado from "./components/Encabezado";
 import RutaProtegida from "./components/RutaProtegida";
 import Perfil from "./pages/Perfil";
 import Login from "./pages/Login";
@@ -48,13 +49,11 @@ async function obtenerTodos(endpoint) {
 }
 
 function Inicio() {
-  const { usuario, cerrarSesion } = useAuth();
+  const { usuario } = useAuth();
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
   const retornoLogin = { from: { pathname, search, hash } };
   const [parametros, setParametros] = useSearchParams();
-  const [cerrandoSesion, setCerrandoSesion] = useState(false);
-  const [errorSesion, setErrorSesion] = useState("");
 
   const busqueda = parametros.get("search") ?? "";
   const lugar = parametros.get("lugar") ?? "";
@@ -141,20 +140,6 @@ function Inicio() {
     const siguientes = new URLSearchParams(parametros);
     siguientes.set("page", String(nuevaPagina));
     setParametros(siguientes);
-  }
-
-  async function salir() {
-    if (cerrandoSesion) return;
-    setCerrandoSesion(true);
-    setErrorSesion("");
-
-    try {
-      await cerrarSesion();
-    } catch {
-      setErrorSesion("No se pudo cerrar la sesión. Inténtalo de nuevo.");
-    } finally {
-      setCerrandoSesion(false);
-    }
   }
 
   async function abrirInscripcion(evento) {
@@ -275,45 +260,7 @@ function Inicio() {
 
   return (
     <div className="pagina-maqueta">
-      <header className="barra-maqueta">
-        <div className="barra-contenido">
-          <Link to="/eventos" className="marca-maqueta">Eventos y Talleres UFPS</Link>
-          <nav className="acciones-cuenta" aria-label="Cuenta">
-            {usuario ? (
-              <>
-                <Link to="/perfil" className="enlace-perfil" aria-label="Abrir mi perfil">
-                  {usuario.photoURL ? (
-                    <img className="avatar-maqueta" src={usuario.photoURL} alt="" />
-                  ) : (
-                    <span className="avatar-maqueta" aria-hidden="true">
-                      {(usuario.displayName || usuario.email || "U").charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  <span>{usuario.displayName || usuario.email}</span>
-                </Link>
-                <Link to="/mis-inscripciones" className="boton-maqueta">Mis inscripciones</Link>
-                <button
-                  type="button"
-                  onClick={salir}
-                  disabled={cerrandoSesion}
-                  className="boton-maqueta"
-                >
-                  {cerrandoSesion ? "Cerrando sesión…" : "Salir"}
-                </button>
-              </>
-            ) : (
-              <Link to="/login" state={retornoLogin} className="boton-maqueta boton-principal">
-                Entrar con Google
-              </Link>
-            )}
-          </nav>
-        </div>
-      </header>
-
       <main className="contenedor-maqueta">
-        {errorSesion && (
-          <p className="estado-eventos texto-error" role="alert">{errorSesion}</p>
-        )}
         <section className="panel-maqueta" aria-labelledby="eventos-titulo">
           <div className="encabezado-panel">
             <h1 id="eventos-titulo">Eventos</h1>
@@ -492,60 +439,63 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Navigate to="/eventos" replace />} />
+        <Encabezado />
+        <section className="contenido-aplicacion">
+          <Routes>
+            <Route path="/" element={<Navigate to="/eventos" replace />} />
 
-          <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Login />} />
 
-          <Route path="/eventos" element={<Inicio />} />
+            <Route path="/eventos" element={<Inicio />} />
 
-          <Route
-            path="/eventos/:id"
-            element={<DetalleEvento />}
-          />
+            <Route
+              path="/eventos/:id"
+              element={<DetalleEvento />}
+            />
 
-          <Route
-            path="/perfil"
-            element={
-              <RutaProtegida>
-                <Perfil />
-              </RutaProtegida>
-            }
-          />
+            <Route
+              path="/perfil"
+              element={
+                <RutaProtegida>
+                  <Perfil />
+                </RutaProtegida>
+              }
+            />
 
-          <Route
-            path="/mis-inscripciones"
-            element={
-              <RutaProtegida>
-                <MisInscripciones />
-              </RutaProtegida>
-            }
-          />
+            <Route
+              path="/mis-inscripciones"
+              element={
+                <RutaProtegida>
+                  <MisInscripciones />
+                </RutaProtegida>
+              }
+            />
 
-          <Route
-            path="/crear-evento"
-            element={
-              <RutaProtegida>
-                <CrearEvento />
-              </RutaProtegida>
-            }
-          />
+            <Route
+              path="/crear-evento"
+              element={
+                <RutaProtegida>
+                  <CrearEvento />
+                </RutaProtegida>
+              }
+            />
 
-          <Route
-            path="/eventos/:id/editar"
-            element={
-              <RutaProtegida>
-                <EditarEvento />
-              </RutaProtegida>
-            }
-          />
+            <Route
+              path="/eventos/:id/editar"
+              element={
+                <RutaProtegida>
+                  <EditarEvento />
+                </RutaProtegida>
+              }
+            />
 
-          <Route
-            path="/eventos/:id/inscritos"
-            element={<InscritosEvento />}
-          />
-          <Route path="*" element={<PaginaNoEncontrada />} />
-        </Routes>
+            <Route
+              path="/eventos/:id/inscritos"
+              element={<InscritosEvento />}
+            />
+            <Route path="*" element={<PaginaNoEncontrada />} />
+          </Routes>
+        </section>
       </BrowserRouter>
     </AuthProvider>
   );
