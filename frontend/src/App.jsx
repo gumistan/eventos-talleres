@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -64,6 +64,7 @@ function Inicio() {
   const [resultado, setResultado] = useState(null);
   const [actualizacion, setActualizacion] = useState(0);
   const [inscripcionConfirmada, setInscripcionConfirmada] = useState(null);
+  const avisoInscripcion = useRef(null);
   const consultaActual =
     resultado?.ruta === ruta && resultado.usuario === usuario &&
     resultado.actualizacion === actualizacion
@@ -98,7 +99,7 @@ function Inicio() {
 
         setResultado({
           ...solicitud,
-          error: err.message || "No se pudieron cargar los eventos.",
+          error: err.data?.detail || "No se pudieron cargar los eventos. Inténtalo de nuevo.",
         });
       }
     }
@@ -107,6 +108,10 @@ function Inicio() {
 
     return () => control.abort();
   }, [ruta, pagina, actualizacion, usuario, errorFechas, setParametros]);
+
+  useEffect(() => {
+    if (usuario && inscripcionConfirmada?.usuario === usuario) avisoInscripcion.current?.focus();
+  }, [inscripcionConfirmada, usuario]);
 
   const datos = consultaActual?.datos;
   const eventos = datos?.results ?? [];
@@ -138,7 +143,7 @@ function Inicio() {
   }
 
   function confirmarInscripcion() {
-    setInscripcionConfirmada(usuario);
+    setInscripcionConfirmada({ usuario });
     setActualizacion((valor) => valor + 1);
   }
 
@@ -164,23 +169,25 @@ function Inicio() {
           )}
         </div>
 
-        {usuario && inscripcionConfirmada === usuario && (
-          <p className="estado-eventos texto-exito" role="status">Tu inscripción se realizó correctamente.</p>
+        {usuario && inscripcionConfirmada?.usuario === usuario && (
+          <p ref={avisoInscripcion} tabIndex={-1} className="aviso-exito" role="status">
+            Tu inscripción se realizó correctamente.
+          </p>
         )}
 
         {!errorFechas && (!consultaActual ? (
-          <p className="panel-maqueta" role="status">Cargando eventos…</p>
+          <p className="panel-maqueta estado-pantalla" data-estado="carga" role="status">Cargando eventos…</p>
         ) : error ? (
-          <div className="panel-maqueta">
-            <p className="texto-error" role="alert">{error}</p>
-            <button className="boton-maqueta mt-3" onClick={() => setActualizacion((valor) => valor + 1)}>
+          <div className="panel-maqueta estado-pantalla" data-estado="error">
+            <p role="alert">{error}</p>
+            <button type="button" className="boton-maqueta" onClick={() => setActualizacion((valor) => valor + 1)}>
               Reintentar
             </button>
           </div>
         ) : (
           <>
             {eventos.length === 0 && (
-              <div className="eventos-vacios">
+              <div className="estado-pantalla eventos-vacios" data-estado="vacio">
                 <p role="status">
                   {hayFiltros ? "No se encontraron eventos con esos filtros." : "No hay eventos disponibles."}
                 </p>
@@ -222,7 +229,7 @@ function Inicio() {
 function PaginaNoEncontrada() {
   return (
     <main className="contenedor-maqueta">
-      <section className="panel-maqueta space-y-4" aria-labelledby="pagina-no-encontrada">
+      <section className="panel-maqueta estado-pantalla" aria-labelledby="pagina-no-encontrada">
         <h1 id="pagina-no-encontrada" className="titulo-maqueta">Página no encontrada</h1>
         <p>Revisa la dirección o vuelve a la lista de eventos.</p>
         <Link to="/eventos" className="boton-maqueta boton-principal">Volver a eventos</Link>

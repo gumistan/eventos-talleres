@@ -1,20 +1,18 @@
-
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
 
-async function obtenerTodos(endpoint) {
+async function obtenerTodos(endpoint, signal) {
   let siguiente = endpoint;
   const registros = [];
 
   while (siguiente) {
-    const respuesta = await apiFetch(siguiente);
-
+    const respuesta = await apiFetch(siguiente, { signal });
     registros.push(...(respuesta.results || []));
-
     if (respuesta.next) {
-      const url = new URL(respuesta.next);
-      siguiente = `${url.pathname}${url.search}`;
+      const url = new URL(respuesta.next, window.location.origin);
+      siguiente = url.pathname + url.search;
     } else {
       siguiente = null;
     }
@@ -23,199 +21,104 @@ async function obtenerTodos(endpoint) {
   return registros;
 }
 
-function formatearFecha(fecha) {
-  return new Date(fecha).toLocaleString("es-CO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
+const formatoFecha = new Intl.DateTimeFormat("es-CO", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
-function MisInscripciones() {
+function ListaInscripciones() {
   const [inscripciones, setInscripciones] = useState([]);
   const [eventos, setEventos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
-    let activo = true;
+    const control = new AbortController();
+    const { signal } = control;
 
     async function cargarInscripciones() {
       try {
-        setCargando(true);
-        setError("");
+        const asistente = await apiFetch("/api/asistentes/mi-asistente/", { signal });
+        const registros = await obtenerTodos(`/api/inscripciones/?asistente=${asistente.id}`, signal);
+        const listaEventos = await obtenerTodos("/api/eventos/", signal);
 
-        // Consultar el asistente asociado al usuario.
-        const asistente = await apiFetch(
-          "/api/asistentes/mi-asistente/"
-        );
-
-        // Consultar sus inscripciones.
-        const registros = await obtenerTodos(
-          `/api/inscripciones/?asistente=${asistente.id}`
-        );
-
-        // Consultar los eventos para obtener fecha y lugar.
-        const listaEventos = await obtenerTodos("/api/eventos/");
-
-        if (!activo) return;
-
+        if (signal.aborted) return;
         setInscripciones(registros);
         setEventos(listaEventos);
       } catch (err) {
-        if (activo) {
-          setError(
-            err.data?.detail ||
-            err.message ||
-            "No se pudieron cargar tus inscripciones."
-          );
-        }
+        if (!signal.aborted) setError(err.data?.detail || "Revisa tu conexión e inténtalo de nuevo.");
       } finally {
-        if (activo) {
-          setCargando(false);
-        }
+        if (!signal.aborted) setCargando(false);
       }
     }
 
     cargarInscripciones();
+    return () => control.abort();
+  }, [intento]);
 
-    return () => {
-      activo = false;
-    };
-  }, []);
-
-  function obtenerEvento(id) {
-    return eventos.find(
-      (evento) => Number(evento.id) === Number(id)
-    );
+  function reintentar() {
+    setCargando(true);
+    setError("");
+    setIntento((valor) => valor + 1);
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-
-      <header className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">
-              Mis inscripciones
-            </h1>
-
-            <p className="text-gray-500 mt-1">
-              Consulta los eventos en los que participas.
-            </p>
-          </div>
-
-          <Link
-            to="/eventos"
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-          >
-            Volver a eventos
-          </Link>
+    <main className="contenedor-maqueta">
+      <section aria-labelledby="mis-inscripciones-titulo">
+        <div className="encabezado-panel">
+          <h1 id="mis-inscripciones-titulo" className="titulo-maqueta">Mis inscripciones</h1>
+          <Link to="/eventos" className="enlace-volver">Volver a eventos</Link>
         </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-
-        {cargando && (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            <p className="text-gray-600">
-              Cargando tus inscripciones...
-            </p>
+        {cargando ? (
+          <p className="panel-maqueta estado-pantalla" data-estado="carga" role="status">Cargando tus inscripciones…</p>
+        ) : error ? (
+          <div className="panel-maqueta estado-pantalla" data-estado="error">
+            <h2>No se pudieron cargar tus inscripciones</h2>
+            <p role="alert">{error}</p>
+            <button type="button" className="boton-maqueta" onClick={reintentar}>Reintentar</button>
           </div>
-        )}
-
-        {!cargando && error && (
-          <div className="bg-red-100 text-red-700 p-5 rounded-xl">
-            {error}
+        ) : inscripciones.length === 0 ? (
+          <div className="panel-maqueta estado-pantalla" data-estado="vacio">
+            <h2>Todavía no tienes inscripciones</h2>
+            <Link to="/eventos" className="boton-maqueta boton-principal">Explorar eventos</Link>
           </div>
-        )}
-
-        {!cargando && !error && inscripciones.length === 0 && (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            <h2 className="text-xl font-semibold text-gray-800">
-              Todavía no tienes inscripciones
-            </h2>
-
-            <p className="text-gray-600 mt-2">
-              Explora los próximos eventos y encuentra uno que te interese.
-            </p>
-
-            <Link
-              to="/eventos"
-              className="inline-block mt-5 bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700"
-            >
-              Explorar eventos
-            </Link>
-          </div>
-        )}
-
-        {!cargando && !error && inscripciones.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-
+        ) : (
+          <div className="tarjetas-inscripciones">
             {inscripciones.map((inscripcion) => {
-              const evento = obtenerEvento(inscripcion.evento);
-
+              const evento = eventos.find(({ id }) => Number(id) === Number(inscripcion.evento));
               return (
-                <article
-                  key={inscripcion.id}
-                  className="bg-white rounded-xl shadow p-6"
-                >
-                  <h2 className="text-xl font-bold text-gray-800">
-                    {inscripcion.evento_nombre ||
-                      evento?.nombre ||
-                      "Evento"}
-                  </h2>
-
-                  <div className="mt-4 space-y-3 text-sm text-gray-600">
-
-                    <p>
-                      <strong>Fecha:</strong>{" "}
-                      {evento?.fecha
-                        ? formatearFecha(evento.fecha)
-                        : "No disponible"}
-                    </p>
-
-                    <p>
-                      <strong>Lugar:</strong>{" "}
-                      {evento?.lugar || "No disponible"}
-                    </p>
-
-                    <p>
-                      <strong>Inscripción:</strong>{" "}
-                      {formatearFecha(inscripcion.fecha_inscripcion)}
-                    </p>
-
-                    <p>
-                      <strong>Asistencia:</strong>{" "}
-                      {inscripcion.asistio
-                        ? "Registrada"
-                        : "Pendiente"}
-                    </p>
-
-                  </div>
-
-                  <div className="mt-5">
-                    <span
-                      className={`inline-block px-3 py-1 rounded-full text-sm ${
-                        inscripcion.asistio
-                          ? "bg-green-100 text-green-700"
-                          : "bg-blue-100 text-blue-700"
-                      }`}
-                    >
-                      {inscripcion.asistio
-                        ? "Asististe"
-                        : "Inscripción confirmada"}
-                    </span>
-                  </div>
+                <article key={inscripcion.id} className="panel-maqueta">
+                  <h2 className="titulo-tabla">{inscripcion.evento_nombre || evento?.nombre || "Evento"}</h2>
+                  <dl className="datos-detalle">
+                    <div>
+                      <dt>Fecha del evento</dt>
+                      <dd>{evento?.fecha ? formatoFecha.format(new Date(evento.fecha)) : "No disponible"}</dd>
+                    </div>
+                    <div>
+                      <dt>Lugar</dt>
+                      <dd>{evento?.lugar || "No disponible"}</dd>
+                    </div>
+                    <div>
+                      <dt>Fecha de inscripción</dt>
+                      <dd>{formatoFecha.format(new Date(inscripcion.fecha_inscripcion))}</dd>
+                    </div>
+                  </dl>
+                  <span className="estado-asistencia" data-asistio={inscripcion.asistio}>
+                    {inscripcion.asistio ? "Asistencia registrada" : "Asistencia pendiente"}
+                  </span>
                 </article>
               );
             })}
-
           </div>
         )}
-
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 
-export default MisInscripciones;
+export default function MisInscripciones() {
+  const { usuario } = useAuth();
+  return usuario ? <ListaInscripciones key={usuario.uid} /> : null;
+}

@@ -8,9 +8,11 @@ function RutaProtegida({ children }) {
 
   if (cargando) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p role="status">Comprobando sesión...</p>
-      </div>
+      <main className="contenedor-maqueta acceso-maqueta">
+        <p className="panel-maqueta estado-pantalla" data-estado="carga" role="status">
+          Comprobando sesión…
+        </p>
+      </main>
     );
   }
 

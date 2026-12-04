@@ -30,7 +30,7 @@ function ListadoInscritos({ id }) {
       })
       .catch((err) => {
         if (!control.signal.aborted) {
-          setDetalle({ error: err.data?.detail || err.message || "No se pudo cargar el evento." });
+          setDetalle({ error: err.data?.detail || "No se pudo cargar el evento." });
         }
       });
 
@@ -73,7 +73,7 @@ function ListadoInscritos({ id }) {
         setEstado((anterior) => ({
           ...solicitud,
           consulta: anterior?.consulta,
-          error: err.data?.detail || err.message || "No se pudieron cargar los inscritos.",
+          error: err.data?.detail || "No se pudieron cargar los inscritos. Inténtalo de nuevo.",
         }));
       });
 
@@ -128,7 +128,7 @@ function ListadoInscritos({ id }) {
         usuario,
         pagina: consulta.pagina,
         mensaje: [err.data?.detail, mensajeAsistio].filter(Boolean).join(" ") ||
-          err.message || "No se pudo registrar la asistencia.",
+          "No se pudo registrar la asistencia. Inténtalo de nuevo.",
       });
     } finally {
       if (asistenciaConfirmada) {
@@ -151,10 +151,14 @@ function ListadoInscritos({ id }) {
           </Link>
         </div>
 
-        {cargando && <p className="estado-eventos" role="status">Cargando personas inscritas de la página {pagina}…</p>}
+        {cargando && (
+          <p className="estado-pantalla" data-estado="carga" role="status">
+            Cargando personas inscritas de la página {pagina}…
+          </p>
+        )}
 
         {errorCarga && (
-          <div className="aviso-error">
+          <div className="estado-pantalla" data-estado="error">
             <p role="alert">{errorCarga}</p>
             <button type="button" className="boton-maqueta mt-2" onClick={() => cambiarPagina(pagina)}>
               Reintentar
@@ -169,7 +173,7 @@ function ListadoInscritos({ id }) {
         )}
 
         {datos?.count === 0 && (
-          <p className="subtitulo-maqueta" role="status">Todavía no hay personas inscritas.</p>
+          <p className="estado-pantalla" data-estado="vacio" role="status">Todavía no hay personas inscritas.</p>
         )}
 
         {datos?.count > 0 && (
