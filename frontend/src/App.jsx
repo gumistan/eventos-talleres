@@ -297,11 +297,9 @@ function Inicio() {
               {eventosFiltrados.map((evento) => (
                 <FilaEvento key={evento.id} evento={evento}>
                   <Link to={`/eventos/${evento.id}`} className="boton-maqueta">Ver detalles</Link>
+                  <Link to={`/eventos/${evento.id}/inscritos`} className="boton-maqueta">Ver inscritos</Link>
                   {usuario && evento.es_creador && (
-                    <>
-                      <Link to={`/eventos/${evento.id}/editar`} className="boton-maqueta">Editar</Link>
-                      <Link to={`/eventos/${evento.id}/inscritos`} className="boton-maqueta">Ver inscritos</Link>
-                    </>
+                    <Link to={`/eventos/${evento.id}/editar`} className="boton-maqueta">Editar</Link>
                   )}
                   {evento.cupos_disponibles > 0 && (
                     <button
@@ -463,11 +461,7 @@ function App() {
 
           <Route
             path="/eventos/:id/inscritos"
-            element={
-              <RutaProtegida>
-                <InscritosEvento />
-              </RutaProtegida>
-            }
+            element={<InscritosEvento />}
           />
         </Routes>
       </BrowserRouter>

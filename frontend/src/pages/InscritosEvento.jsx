@@ -1,78 +1,103 @@
 
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
 
 function InscritosEvento() {
   const { id } = useParams();
 
-  const [inscritos, setInscritos] = useState([]);
-  const [evento, setEvento] = useState(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  return <ListadoInscritos key={id} id={id} />;
+}
+
+function ListadoInscritos({ id }) {
+  const { usuario, cargando: cargandoSesion } = useAuth();
+  const [consulta, setConsulta] = useState(null);
+  const [errorAccion, setErrorAccion] = useState(null);
   const [actualizando, setActualizando] = useState(null);
+  const [asistenciasConfirmadas, setAsistenciasConfirmadas] = useState(() => new Set());
 
   useEffect(() => {
-    let activo = true;
+    const control = new AbortController();
+    const opciones = { signal: control.signal };
+    const ruta = `/api/eventos/${id}/inscritos/`;
 
-    async function cargarInscritos() {
+    async function consultarInscritos() {
       try {
-        setCargando(true);
-        setError("");
-
-        const [datosEvento, respuesta] = await Promise.all([
-          apiFetch(`/api/eventos/${id}/`),
-          apiFetch(`/api/eventos/${id}/inscritos/`),
-        ]);
-
-        if (!activo) return;
-
-        setEvento(datosEvento);
-        setInscritos(respuesta.results || []);
+        const respuesta = await apiFetch(ruta, { ...opciones, public: !usuario });
+        return { inscritos: respuesta.results || [], usuario };
       } catch (err) {
-        if (activo) {
-          setError(
-            err.data?.detail ||
-            err.message ||
-            "No se pudieron cargar los inscritos."
-          );
+        if (control.signal.aborted || !usuario || ![401, 403].includes(err.status)) {
+          throw err;
         }
-      } finally {
-        if (activo) setCargando(false);
+
+        const respuesta = await apiFetch(ruta, { ...opciones, public: true });
+        return {
+          inscritos: respuesta.results || [],
+          usuario: null,
+          error: err.data?.detail || err.message,
+        };
       }
     }
 
-    cargarInscritos();
+    Promise.all([
+      apiFetch(`/api/eventos/${id}/`, { ...opciones, public: true }),
+      consultarInscritos(),
+    ])
+      .then(([evento, datos]) => {
+        if (!control.signal.aborted) setConsulta({ evento, ...datos });
+      })
+      .catch((err) => {
+        if (control.signal.aborted) return;
 
-    return () => {
-      activo = false;
-    };
-  }, [id]);
+        setConsulta((anterior) => ({
+          ...anterior,
+          usuario: null,
+          error: err.data?.detail || err.message || "No se pudieron cargar los inscritos.",
+        }));
+      });
 
-  async function marcarAsistencia(inscripcionId) {
+    return () => control.abort();
+  }, [id, usuario]);
+
+  const evento = consulta?.evento;
+  const inscritos = consulta?.inscritos || [];
+  const puedeMarcar =
+    !cargandoSesion && Boolean(usuario) && consulta?.usuario === usuario;
+  const mostrarAcciones =
+    puedeMarcar && inscritos.some((inscrito) => inscrito.es_creador === true);
+  const error = errorAccion && errorAccion.usuario === usuario
+    ? errorAccion.mensaje
+    : consulta?.error;
+
+  async function marcarAsistencia(inscrito) {
+    const inscripcionId = inscrito.inscripcion_id;
+    if (!puedeMarcar || inscrito.es_creador !== true || actualizando !== null) return;
+
+    setActualizando(inscripcionId);
+    setErrorAccion(null);
+    let asistenciaConfirmada = false;
+
     try {
-      setActualizando(inscripcionId);
-      setError("");
-
       await apiFetch(
         `/api/inscripciones/${inscripcionId}/marcar-asistencia/`,
         { method: "POST" }
       );
-
-      setInscritos((anteriores) =>
-        anteriores.map((inscrito) =>
-          inscrito.inscripcion_id === inscripcionId
-            ? { ...inscrito, asistio: true }
-            : inscrito
-        )
-      );
+      asistenciaConfirmada = true;
     } catch (err) {
-      setError(
-        err.data?.detail ||
-        err.message ||
-        "No se pudo registrar la asistencia."
-      );
+      const errorCampo = err.data?.asistio;
+      const mensajeAsistio = Array.isArray(errorCampo) ? errorCampo.join(" ") : errorCampo;
+      // La acción devuelve un 400 en asistio cuando la asistencia ya estaba registrada.
+      asistenciaConfirmada = err.status === 400 && Boolean(mensajeAsistio);
+      setErrorAccion({
+        usuario,
+        mensaje: [err.data?.detail, mensajeAsistio].filter(Boolean).join(" ") ||
+          err.message || "No se pudo registrar la asistencia.",
+      });
     } finally {
+      if (asistenciaConfirmada) {
+        setAsistenciasConfirmadas((anteriores) => new Set(anteriores).add(inscripcionId));
+      }
       setActualizando(null);
     }
   }
@@ -85,9 +110,7 @@ function InscritosEvento() {
             <h1 className="text-2xl font-bold text-gray-800">
               Personas inscritas
             </h1>
-            <p className="text-gray-500 mt-1">
-              {evento?.nombre || "Cargando evento..."}
-            </p>
+            {evento && <p className="text-gray-500 mt-1">{evento.nombre}</p>}
           </div>
 
           <Link
@@ -100,19 +123,19 @@ function InscritosEvento() {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8">
-        {cargando && (
+        {!consulta && (
           <div className="bg-white rounded-xl shadow p-8 text-center">
             Cargando personas inscritas...
           </div>
         )}
 
-        {!cargando && error && (
-          <div className="bg-red-100 text-red-700 p-5 rounded-xl mb-6">
+        {error && (
+          <div role="alert" className="bg-red-100 text-red-700 p-5 rounded-xl mb-6">
             {error}
           </div>
         )}
 
-        {!cargando && !error && inscritos.length === 0 && (
+        {evento && inscritos.length === 0 && (
           <div className="bg-white rounded-xl shadow p-8 text-center">
             <h2 className="text-xl font-semibold text-gray-800">
               Todavía no hay personas inscritas
@@ -123,7 +146,7 @@ function InscritosEvento() {
           </div>
         )}
 
-        {!cargando && inscritos.length > 0 && (
+        {inscritos.length > 0 && (
           <div className="bg-white rounded-xl shadow overflow-hidden">
             <div className="p-6 border-b">
               <h2 className="text-lg font-semibold text-gray-800">
@@ -139,57 +162,62 @@ function InscritosEvento() {
                     <th className="px-6 py-4">Correo</th>
                     <th className="px-6 py-4">Programa</th>
                     <th className="px-6 py-4">Asistencia</th>
-                    <th className="px-6 py-4">Acción</th>
+                    {mostrarAcciones && <th className="px-6 py-4">Acción</th>}
                   </tr>
                 </thead>
 
                 <tbody className="divide-y">
-                  {inscritos.map((inscrito) => (
-                    <tr key={inscrito.inscripcion_id}>
-                      <td className="px-6 py-4">
-                        {inscrito.nombre || "No disponible"}
-                      </td>
+                  {inscritos.map((inscrito) => {
+                    const asistio =
+                      inscrito.asistio || asistenciasConfirmadas.has(inscrito.inscripcion_id);
 
-                      <td className="px-6 py-4">
-                        {inscrito.correo || "No disponible"}
-                      </td>
+                    return (
+                      <tr key={inscrito.inscripcion_id}>
+                        <td className="px-6 py-4">
+                          {inscrito.nombre || "No disponible"}
+                        </td>
 
-                      <td className="px-6 py-4">
-                        {inscrito.programa || "No disponible"}
-                      </td>
+                        <td className="px-6 py-4">
+                          {inscrito.correo || "No disponible"}
+                        </td>
 
-                      <td className="px-6 py-4">
-                        {inscrito.asistio ? (
-                          <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
-                            Registrada
-                          </span>
-                        ) : (
-                          <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-sm">
-                            Pendiente
-                          </span>
+                        <td className="px-6 py-4">
+                          {inscrito.programa || "No disponible"}
+                        </td>
+
+                        <td className="px-6 py-4">
+                          {asistio ? (
+                            <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
+                              Registrada
+                            </span>
+                          ) : (
+                            <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-sm">
+                              Pendiente
+                            </span>
+                          )}
+                        </td>
+
+                        {mostrarAcciones && (
+                          <td className="px-6 py-4">
+                            {inscrito.es_creador === true && (
+                              <button
+                                type="button"
+                                onClick={() => marcarAsistencia(inscrito)}
+                                disabled={asistio || actualizando !== null}
+                                className="bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                              >
+                                {asistio
+                                  ? "Ya asistió"
+                                  : actualizando === inscrito.inscripcion_id
+                                    ? "Guardando..."
+                                    : "Marcar asistencia"}
+                              </button>
+                            )}
+                          </td>
                         )}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <button
-                          onClick={() =>
-                            marcarAsistencia(inscrito.inscripcion_id)
-                          }
-                          disabled={
-                            inscrito.asistio ||
-                            actualizando === inscrito.inscripcion_id
-                          }
-                          className="bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
-                        >
-                          {inscrito.asistio
-                            ? "Ya asistió"
-                            : actualizando === inscrito.inscripcion_id
-                              ? "Guardando..."
-                              : "Marcar asistencia"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
