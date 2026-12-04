@@ -17,6 +17,7 @@ import MisInscripciones from "./pages/MisInscripciones";
 import CrearEvento from "./pages/CrearEvento";
 import EditarEvento from "./pages/EditarEvento";
 import InscritosEvento from "./pages/InscritosEvento";
+import DetalleEvento from "./pages/DetalleEvento";
 import { apiFetch } from "./services/api";
 
 async function obtenerTodos(endpoint) {
@@ -57,15 +58,13 @@ function Inicio() {
   const [error, setError] = useState("");
   const [actualizacion, setActualizacion] = useState(0);
 
-  const [eventoSeleccionado, setEventoSeleccionado] = useState(null);
   const [asistenteExistente, setAsistenteExistente] = useState(null);
+  const [eventoSeleccionado, setEventoSeleccionado] = useState(null);
   const [programa, setPrograma] = useState("");
   const [buscandoAsistente, setBuscandoAsistente] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [tipoMensaje, setTipoMensaje] = useState("");
-
-  const [eventoDetalles, setEventoDetalles] = useState(null);
 
   useEffect(() => {
     let activo = true;
@@ -130,14 +129,6 @@ function Inicio() {
       (evento.descripcion || "").toLowerCase().includes(texto)
     );
   });
-
-  function abrirDetalles(evento) {
-    setEventoDetalles(evento);
-  }
-
-  function cerrarDetalles() {
-    setEventoDetalles(null);
-  }
 
   async function abrirInscripcion(evento) {
     if (!usuario) {
@@ -426,7 +417,7 @@ function Inicio() {
                     )}
 
                     <button
-                      onClick={() => abrirDetalles(evento)}
+                      onClick={() => navigate(`/eventos/${evento.id}`)}
                       className="w-full border border-blue-600 text-blue-600 px-4 py-2 rounded-lg hover:bg-blue-50"
                     >
                       Ver detalles
@@ -492,92 +483,6 @@ function Inicio() {
           </>
         )}
       </main>
-
-      {eventoDetalles && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-          onClick={cerrarDetalles}
-        >
-          <div
-            className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-start gap-4">
-              <h2 className="text-2xl font-bold text-gray-800">
-                {eventoDetalles.nombre}
-              </h2>
-
-              <button
-                onClick={cerrarDetalles}
-                className="text-gray-500 hover:text-gray-800 text-2xl"
-                aria-label="Cerrar detalles"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <div>
-                <h3 className="font-semibold text-gray-700">Descripción</h3>
-                <p className="text-gray-600 mt-1 whitespace-pre-line">
-                  {eventoDetalles.descripcion || "Sin descripción disponible."}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-gray-700">Fecha y hora</h3>
-                <p className="text-gray-600 mt-1">
-                  {formatearFecha(eventoDetalles.fecha)}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-gray-700">Lugar</h3>
-                <p className="text-gray-600 mt-1">
-                  {eventoDetalles.lugar || "No especificado"}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-gray-700">Cupos</h3>
-                <p className="text-gray-600 mt-1">
-                  {eventoDetalles.cupos_disponibles} disponibles de{" "}
-                  {eventoDetalles.cupo}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="font-semibold text-gray-700">Organizador</h3>
-                <p className="text-gray-600 mt-1">
-                  {eventoDetalles.creado_por_nombre || "No especificado"}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-7 flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={cerrarDetalles}
-                className="flex-1 bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300"
-              >
-                Cerrar
-              </button>
-
-              {eventoDetalles.cupos_disponibles > 0 && (
-                <button
-                  onClick={() => {
-                    const evento = eventoDetalles;
-                    cerrarDetalles();
-                    abrirInscripcion(evento);
-                  }}
-                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-                >
-                  Inscribirme
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {eventoSeleccionado && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
@@ -669,6 +574,11 @@ function App() {
           <Route path="/login" element={<Login />} />
 
           <Route path="/eventos" element={<Inicio />} />
+
+          <Route
+            path="/eventos/:id"
+            element={<DetalleEvento />}
+          />
 
           <Route
             path="/perfil"
