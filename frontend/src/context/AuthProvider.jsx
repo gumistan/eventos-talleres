@@ -1,15 +1,13 @@
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   onAuthStateChanged,
-  GoogleAuthProvider,
   signInWithPopup,
   signOut,
 } from "firebase/auth";
 
 import { auth, googleProvider } from "../services/firebase";
-
-const AuthContext = createContext();
+import { AuthContext } from "./AuthContext";
 
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null);
@@ -51,9 +49,5 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }
 

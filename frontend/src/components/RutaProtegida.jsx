@@ -4,12 +4,12 @@ import { useAuth } from "../context/AuthContext";
 
 function RutaProtegida({ children }) {
   const { usuario, cargando } = useAuth();
-  const location = useLocation();
+  const { pathname, search, hash } = useLocation();
 
   if (cargando) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p>Comprobando sesión...</p>
+        <p role="status">Comprobando sesión...</p>
       </div>
     );
   }
@@ -18,7 +18,7 @@ function RutaProtegida({ children }) {
     return (
       <Navigate
         to="/login"
-        state={{ from: location.pathname }}
+        state={{ from: { pathname, search, hash } }}
         replace
       />
     );

@@ -207,7 +207,7 @@ function FormularioEvento({ evento, ruta }) {
 
   function mostrarError(campo) {
     return errores[campo] ? (
-      <p className="text-red-600 text-sm mt-1">
+      <p id={`editar-evento-${campo}-error`} role="alert" className="text-red-600 text-sm mt-1">
         {errores[campo]}
       </p>
     ) : null;
@@ -219,12 +219,15 @@ function FormularioEvento({ evento, ruta }) {
       className="bg-white rounded-xl shadow p-6 space-y-5"
     >
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="editar-evento-nombre" className="block text-sm font-medium text-gray-700 mb-2">
           Nombre del evento
         </label>
         <input
           type="text"
           name="nombre"
+          id="editar-evento-nombre"
+          aria-invalid={Boolean(errores.nombre)}
+          aria-describedby={errores.nombre ? "editar-evento-nombre-error" : undefined}
           value={formulario.nombre}
           onChange={manejarCambio}
           required
@@ -235,11 +238,14 @@ function FormularioEvento({ evento, ruta }) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="editar-evento-descripcion" className="block text-sm font-medium text-gray-700 mb-2">
           Descripción
         </label>
         <textarea
           name="descripcion"
+          id="editar-evento-descripcion"
+          aria-invalid={Boolean(errores.descripcion)}
+          aria-describedby={errores.descripcion ? "editar-evento-descripcion-error" : undefined}
           value={formulario.descripcion}
           onChange={manejarCambio}
           rows="4"
@@ -249,12 +255,15 @@ function FormularioEvento({ evento, ruta }) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="editar-evento-fecha" className="block text-sm font-medium text-gray-700 mb-2">
           Fecha y hora
         </label>
         <input
           type="datetime-local"
           name="fecha"
+          id="editar-evento-fecha"
+          aria-invalid={Boolean(errores.fecha)}
+          aria-describedby={errores.fecha ? "editar-evento-fecha-error" : undefined}
           value={formulario.fecha}
           onChange={manejarCambio}
           required
@@ -264,12 +273,15 @@ function FormularioEvento({ evento, ruta }) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="editar-evento-lugar" className="block text-sm font-medium text-gray-700 mb-2">
           Lugar
         </label>
         <input
           type="text"
           name="lugar"
+          id="editar-evento-lugar"
+          aria-invalid={Boolean(errores.lugar)}
+          aria-describedby={errores.lugar ? "editar-evento-lugar-error" : undefined}
           value={formulario.lugar}
           onChange={manejarCambio}
           required
@@ -280,12 +292,15 @@ function FormularioEvento({ evento, ruta }) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="editar-evento-cupo" className="block text-sm font-medium text-gray-700 mb-2">
           Cupo
         </label>
         <input
           type="number"
           name="cupo"
+          id="editar-evento-cupo"
+          aria-invalid={Boolean(errores.cupo)}
+          aria-describedby={errores.cupo ? "editar-evento-cupo-error" : undefined}
           value={formulario.cupo}
           onChange={manejarCambio}
           min="1"

@@ -19,7 +19,7 @@ function Login() {
       await iniciarSesion();
 
       const destino = location.state?.from || "/eventos";
-      navigate(destino);
+      navigate(destino, { replace: true });
     } catch (error) {
       console.error(error);
       setError("No fue posible iniciar sesión. Inténtalo nuevamente.");
@@ -40,6 +40,7 @@ function Login() {
         </p>
 
         <button
+          type="button"
           onClick={manejarLogin}
           disabled={cargando}
           className="w-full border rounded-lg py-3 hover:bg-gray-100 disabled:opacity-50"
@@ -48,7 +49,7 @@ function Login() {
         </button>
 
         {error && (
-          <p className="text-red-600 mt-4">{error}</p>
+          <p role="alert" className="text-red-600 mt-4">{error}</p>
         )}
       </div>
     </div>

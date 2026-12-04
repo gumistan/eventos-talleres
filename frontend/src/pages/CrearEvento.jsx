@@ -105,7 +105,9 @@ function CrearEvento() {
 
   function mostrarError(campo) {
     return errores[campo] ? (
-      <p className="text-red-600 text-sm mt-1">{errores[campo]}</p>
+      <p id={`crear-evento-${campo}-error`} role="alert" className="text-red-600 text-sm mt-1">
+        {errores[campo]}
+      </p>
     ) : null;
   }
 
@@ -132,12 +134,15 @@ function CrearEvento() {
           className="bg-white rounded-xl shadow p-6 space-y-5"
         >
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="crear-evento-nombre" className="block text-sm font-medium text-gray-700 mb-2">
               Nombre del evento
             </label>
             <input
               type="text"
               name="nombre"
+              id="crear-evento-nombre"
+              aria-invalid={Boolean(errores.nombre)}
+              aria-describedby={errores.nombre ? "crear-evento-nombre-error" : undefined}
               value={formulario.nombre}
               onChange={manejarCambio}
               required
@@ -148,11 +153,14 @@ function CrearEvento() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="crear-evento-descripcion" className="block text-sm font-medium text-gray-700 mb-2">
               Descripción
             </label>
             <textarea
               name="descripcion"
+              id="crear-evento-descripcion"
+              aria-invalid={Boolean(errores.descripcion)}
+              aria-describedby={errores.descripcion ? "crear-evento-descripcion-error" : undefined}
               value={formulario.descripcion}
               onChange={manejarCambio}
               rows="4"
@@ -162,12 +170,15 @@ function CrearEvento() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="crear-evento-fecha" className="block text-sm font-medium text-gray-700 mb-2">
               Fecha y hora
             </label>
             <input
               type="datetime-local"
               name="fecha"
+              id="crear-evento-fecha"
+              aria-invalid={Boolean(errores.fecha)}
+              aria-describedby={errores.fecha ? "crear-evento-fecha-error" : undefined}
               value={formulario.fecha}
               onChange={manejarCambio}
               required
@@ -177,12 +188,15 @@ function CrearEvento() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="crear-evento-lugar" className="block text-sm font-medium text-gray-700 mb-2">
               Lugar
             </label>
             <input
               type="text"
               name="lugar"
+              id="crear-evento-lugar"
+              aria-invalid={Boolean(errores.lugar)}
+              aria-describedby={errores.lugar ? "crear-evento-lugar-error" : undefined}
               value={formulario.lugar}
               onChange={manejarCambio}
               required
@@ -193,12 +207,15 @@ function CrearEvento() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="crear-evento-cupo" className="block text-sm font-medium text-gray-700 mb-2">
               Cupo
             </label>
             <input
               type="number"
               name="cupo"
+              id="crear-evento-cupo"
+              aria-invalid={Boolean(errores.cupo)}
+              aria-describedby={errores.cupo ? "crear-evento-cupo-error" : undefined}
               value={formulario.cupo}
               onChange={manejarCambio}
               min="1"
@@ -209,7 +226,7 @@ function CrearEvento() {
           </div>
 
           {errores.general && (
-            <div className="bg-red-100 text-red-700 p-4 rounded-lg">
+            <div role="alert" className="bg-red-100 text-red-700 p-4 rounded-lg">
               {errores.general}
             </div>
           )}

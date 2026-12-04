@@ -6,11 +6,13 @@ import {
   Route,
   Navigate,
   Link,
+  useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
 
-import { AuthProvider, useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthProvider";
 import RutaProtegida from "./components/RutaProtegida";
 import Perfil from "./pages/Perfil";
 import Login from "./pages/Login";
@@ -48,7 +50,11 @@ async function obtenerTodos(endpoint) {
 function Inicio() {
   const { usuario, cerrarSesion } = useAuth();
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const retornoLogin = { from: { pathname, search, hash } };
   const [parametros, setParametros] = useSearchParams();
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [errorSesion, setErrorSesion] = useState("");
 
   const busqueda = parametros.get("search") ?? "";
   const lugar = parametros.get("lugar") ?? "";
@@ -72,6 +78,7 @@ function Inicio() {
   const [asistenteExistente, setAsistenteExistente] = useState(null);
   const [eventoSeleccionado, setEventoSeleccionado] = useState(null);
   const [programa, setPrograma] = useState("");
+  const [errorPrograma, setErrorPrograma] = useState("");
   const [buscandoAsistente, setBuscandoAsistente] = useState(false);
   const [procesando, setProcesando] = useState(false);
   const [mensaje, setMensaje] = useState("");
@@ -136,9 +143,23 @@ function Inicio() {
     setParametros(siguientes);
   }
 
+  async function salir() {
+    if (cerrandoSesion) return;
+    setCerrandoSesion(true);
+    setErrorSesion("");
+
+    try {
+      await cerrarSesion();
+    } catch {
+      setErrorSesion("No se pudo cerrar la sesión. Inténtalo de nuevo.");
+    } finally {
+      setCerrandoSesion(false);
+    }
+  }
+
   async function abrirInscripcion(evento) {
     if (!usuario) {
-      navigate("/login");
+      navigate("/login", { state: retornoLogin });
       return;
     }
 
@@ -146,6 +167,7 @@ function Inicio() {
     setMensaje("");
     setTipoMensaje("");
     setPrograma("");
+    setErrorPrograma("");
     setAsistenteExistente(null);
     setBuscandoAsistente(true);
 
@@ -174,14 +196,15 @@ function Inicio() {
     if (!eventoSeleccionado || procesando || buscandoAsistente) return;
 
     if (!asistenteExistente && !programa.trim()) {
-      setMensaje("Escribe tu programa academico.");
-      setTipoMensaje("error");
+      setMensaje("");
+      setErrorPrograma("Escribe tu programa académico.");
       return;
     }
 
     setProcesando(true);
     setMensaje("");
     setTipoMensaje("");
+    setErrorPrograma("");
 
     try {
       let asistente = asistenteExistente;
@@ -226,8 +249,13 @@ function Inicio() {
 
       setActualizacion((actual) => actual + 1);
     } catch (err) {
-      setMensaje(err.message || "No se pudo completar la inscripcion.");
-      setTipoMensaje("error");
+      const mensajes = err.data?.programa;
+      if (mensajes) {
+        setErrorPrograma(Array.isArray(mensajes) ? mensajes.join(" ") : mensajes);
+      } else {
+        setMensaje(err.message || "No se pudo completar la inscripcion.");
+        setTipoMensaje("error");
+      }
     } finally {
       setProcesando(false);
     }
@@ -239,6 +267,7 @@ function Inicio() {
     setEventoSeleccionado(null);
     setAsistenteExistente(null);
     setPrograma("");
+    setErrorPrograma("");
     setMensaje("");
     setTipoMensaje("");
     setBuscandoAsistente(false);
@@ -263,16 +292,28 @@ function Inicio() {
                   <span>{usuario.displayName || usuario.email}</span>
                 </Link>
                 <Link to="/mis-inscripciones" className="boton-maqueta">Mis inscripciones</Link>
-                <button type="button" onClick={cerrarSesion} className="boton-maqueta">Salir</button>
+                <button
+                  type="button"
+                  onClick={salir}
+                  disabled={cerrandoSesion}
+                  className="boton-maqueta"
+                >
+                  {cerrandoSesion ? "Cerrando sesión…" : "Salir"}
+                </button>
               </>
             ) : (
-              <Link to="/login" className="boton-maqueta boton-principal">Entrar con Google</Link>
+              <Link to="/login" state={retornoLogin} className="boton-maqueta boton-principal">
+                Entrar con Google
+              </Link>
             )}
           </nav>
         </div>
       </header>
 
       <main className="contenedor-maqueta">
+        {errorSesion && (
+          <p className="estado-eventos texto-error" role="alert">{errorSesion}</p>
+        )}
         <section className="panel-maqueta" aria-labelledby="eventos-titulo">
           <div className="encabezado-panel">
             <h1 id="eventos-titulo">Eventos</h1>
@@ -369,17 +410,28 @@ function Inicio() {
               )
             ) : (
               <div className="mt-5">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="inscripcion-programa" className="block text-sm font-medium text-gray-700 mb-2">
                   Programa académico
                 </label>
 
                 <input
+                  id="inscripcion-programa"
                   type="text"
                   value={programa}
-                  onChange={(e) => setPrograma(e.target.value)}
+                  onChange={(e) => {
+                    setPrograma(e.target.value);
+                    setErrorPrograma("");
+                  }}
+                  aria-invalid={Boolean(errorPrograma)}
+                  aria-describedby={errorPrograma ? "inscripcion-programa-error" : undefined}
                   placeholder="Ej. Ingeniería de Sistemas"
                   className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
+                {errorPrograma && (
+                  <p id="inscripcion-programa-error" role="alert" className="text-red-600 text-sm mt-1">
+                    {errorPrograma}
+                  </p>
+                )}
               </div>
             )}
 
@@ -421,6 +473,18 @@ function Inicio() {
         </div>
       )}
     </div>
+  );
+}
+
+function PaginaNoEncontrada() {
+  return (
+    <main className="contenedor-maqueta">
+      <section className="panel-maqueta space-y-4" aria-labelledby="pagina-no-encontrada">
+        <h1 id="pagina-no-encontrada" className="titulo-maqueta">Página no encontrada</h1>
+        <p>Revisa la dirección o vuelve a la lista de eventos.</p>
+        <Link to="/eventos" className="boton-maqueta boton-principal">Volver a eventos</Link>
+      </section>
+    </main>
   );
 }
 
@@ -480,6 +544,7 @@ function App() {
             path="/eventos/:id/inscritos"
             element={<InscritosEvento />}
           />
+          <Route path="*" element={<PaginaNoEncontrada />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
