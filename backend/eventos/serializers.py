@@ -128,34 +128,30 @@ class InscripcionSerializer(serializers.ModelSerializer):
             "creado_por",
         ]
 
-    def validate_evento(self, valor):
-        fecha = valor.fecha
-        cupo = valor.cupo
-
-        if self.instance is None or self.instance.evento != valor:
-            if fecha < timezone.now():
-                raise serializers.ValidationError(
-                    "No es posible inscribirse, el evento ya pasó"
-                )
-
-            if cupo <= valor.inscripciones.count():
-                raise serializers.ValidationError(
-                    "No es posible inscribirse en el evento, ya no hay cupos"
-                )
-
-        return valor
-
     def validate(self, datos):
         instancia = self.instance
         evento = datos.get("evento", instancia and instancia.evento)
         asistente = datos.get("asistente", instancia and instancia.asistente)
+        cambia_evento = instancia is None or evento.pk != instancia.evento_id
+        cambia_asistente = instancia is None or asistente.pk != instancia.asistente_id
+
+        if (cambia_evento or cambia_asistente) and evento.fecha < timezone.now():
+            campo = "evento" if cambia_evento else "asistente"
+            raise serializers.ValidationError({
+                campo: "No es posible inscribirse, el evento ya pasó"
+            })
+
+        if cambia_evento and evento.inscripciones.count() >= evento.cupo:
+            raise serializers.ValidationError({
+                "evento": "No es posible inscribirse en el evento, ya no hay cupos"
+            })
 
         otros = Inscripcion.objects.filter(
             evento=evento,
             asistente=asistente,
         )
 
-        if instancia:
+        if instancia is not None:
             otros = otros.exclude(pk=instancia.pk)
 
         if otros.exists():

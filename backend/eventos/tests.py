@@ -11,7 +11,7 @@ from google.auth.exceptions import RefreshError, TransportError
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from .models import Inscripcion
+from .models import Asistente, Evento, Inscripcion
 
 
 @override_settings(FIREBASE_PROJECT_ID="eventos-pruebas")
@@ -323,3 +323,165 @@ class AutenticacionFirebaseTests(APITestCase):
             self.consultar_perfil()
 
         self.assertFalse(get_user_model().objects.exists())
+
+
+class ValidacionInscripcionTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        usuarios = get_user_model().objects
+        cls.organizador = usuarios.create_user(username="organizador")
+        cls.propietario = usuarios.create_user(username="propietario-inscripcion")
+        ahora = timezone.now()
+        cls.evento_pasado = Evento.objects.create(
+            nombre="Taller pasado",
+            fecha=ahora - timedelta(days=1),
+            lugar="Salón",
+            cupo=3,
+            creado_por=cls.organizador,
+        )
+        cls.evento_futuro = Evento.objects.create(
+            nombre="Taller futuro",
+            fecha=ahora + timedelta(days=1),
+            lugar="Salón",
+            cupo=3,
+            creado_por=cls.organizador,
+        )
+        cls.asistente = Asistente.objects.create(
+            nombre="Asistente", correo="asistente@example.com", programa="Ingeniería"
+        )
+        cls.otro_asistente = Asistente.objects.create(
+            nombre="Otro asistente", correo="otro@example.com", programa="Ingeniería"
+        )
+        cls.inscripcion_pasada = Inscripcion.objects.create(
+            evento=cls.evento_pasado, asistente=cls.asistente, creado_por=cls.propietario
+        )
+        cls.inscripcion_futura = Inscripcion.objects.create(
+            evento=cls.evento_futuro, asistente=cls.asistente, creado_por=cls.propietario
+        )
+
+    def setUp(self):
+        self.client.force_authenticate(user=self.propietario)
+
+    def actualizar(self, inscripcion, datos):
+        url = reverse("inscripcion-detail", args=[inscripcion.pk])
+        return self.client.patch(url, datos, format="json")
+
+    def test_rechaza_crear_una_inscripcion_en_un_evento_pasado(self):
+        respuesta = self.client.post(
+            reverse("inscripcion-list"),
+            {"evento": self.evento_pasado.pk, "asistente": self.otro_asistente.pk},
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            respuesta.data, {"evento": ["No es posible inscribirse, el evento ya pasó"]}
+        )
+        self.assertFalse(
+            self.evento_pasado.inscripciones.filter(asistente=self.otro_asistente).exists()
+        )
+
+    def test_rechaza_cambiar_el_asistente_de_una_inscripcion_pasada(self):
+        cambio = {"asistente": self.otro_asistente.pk}
+        for datos in (cambio, {**cambio, "evento": self.evento_pasado.pk}):
+            with self.subTest(datos=datos):
+                respuesta = self.actualizar(self.inscripcion_pasada, datos)
+
+                self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(
+                    respuesta.data,
+                    {"asistente": ["No es posible inscribirse, el evento ya pasó"]},
+                )
+                self.inscripcion_pasada.refresh_from_db()
+                self.assertEqual(self.inscripcion_pasada.asistente_id, self.asistente.pk)
+
+    def test_rechaza_mover_una_inscripcion_a_otro_evento_pasado(self):
+        destino = Evento.objects.create(
+            nombre="Otro taller pasado",
+            fecha=self.evento_pasado.fecha - timedelta(days=1),
+            lugar="Salón",
+            cupo=3,
+        )
+        for inscripcion in (self.inscripcion_pasada, self.inscripcion_futura):
+            with self.subTest(origen=inscripcion.evento_id):
+                origen_id = inscripcion.evento_id
+                respuesta = self.actualizar(inscripcion, {"evento": destino.pk})
+
+                self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(
+                    respuesta.data,
+                    {"evento": ["No es posible inscribirse, el evento ya pasó"]},
+                )
+                inscripcion.refresh_from_db()
+                self.assertEqual(inscripcion.evento_id, origen_id)
+
+    def test_repetir_la_combinacion_actual_no_genera_un_duplicado(self):
+        for inscripcion in (self.inscripcion_pasada, self.inscripcion_futura):
+            mismo_evento = {"evento": inscripcion.evento_id}
+            mismo_asistente = {"asistente": inscripcion.asistente_id}
+            casos = ({}, mismo_evento, mismo_asistente, {**mismo_evento, **mismo_asistente})
+            for datos in casos:
+                with self.subTest(inscripcion=inscripcion.pk, datos=datos):
+                    respuesta = self.actualizar(inscripcion, datos)
+
+                    self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+                    self.assertEqual(respuesta.data["evento"], inscripcion.evento_id)
+                    self.assertEqual(respuesta.data["asistente"], inscripcion.asistente_id)
+
+    def test_rechaza_duplicados_al_crear_o_cambiar_el_asistente(self):
+        Inscripcion.objects.create(
+            evento=self.evento_futuro,
+            asistente=self.otro_asistente,
+            creado_por=self.organizador,
+        )
+        respuesta_crear = self.client.post(
+            reverse("inscripcion-list"),
+            {"evento": self.evento_futuro.pk, "asistente": self.otro_asistente.pk},
+            format="json",
+        )
+        respuesta_editar = self.actualizar(
+            self.inscripcion_futura, {"asistente": self.otro_asistente.pk}
+        )
+
+        for respuesta in (respuesta_crear, respuesta_editar):
+            self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(
+                respuesta.data,
+                {"asistente": ["Este asistente ya se encuentra inscrito al evento."]},
+            )
+        self.inscripcion_futura.refresh_from_db()
+        self.assertEqual(self.inscripcion_futura.asistente_id, self.asistente.pk)
+
+    def test_rechaza_mover_una_inscripcion_a_un_evento_sin_cupos(self):
+        destino = Evento.objects.create(
+            nombre="Taller lleno", fecha=self.evento_futuro.fecha, lugar="Salón", cupo=1
+        )
+        Inscripcion.objects.create(evento=destino, asistente=self.otro_asistente)
+
+        respuesta = self.actualizar(self.inscripcion_futura, {"evento": destino.pk})
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            respuesta.data,
+            {"evento": ["No es posible inscribirse en el evento, ya no hay cupos"]},
+        )
+        self.inscripcion_futura.refresh_from_db()
+        self.assertEqual(self.inscripcion_futura.evento_id, self.evento_futuro.pk)
+
+    def test_solo_el_propietario_puede_cambiar_asistente_en_el_evento_futuro(self):
+        self.evento_futuro.cupo = 1
+        self.evento_futuro.save(update_fields=["cupo"])
+        cambio = {"asistente": self.otro_asistente.pk}
+
+        self.client.force_authenticate(user=self.organizador)
+        respuesta_ajena = self.actualizar(self.inscripcion_futura, cambio)
+        self.assertEqual(respuesta_ajena.status_code, status.HTTP_403_FORBIDDEN)
+        self.inscripcion_futura.refresh_from_db()
+        self.assertEqual(self.inscripcion_futura.asistente_id, self.asistente.pk)
+
+        self.client.force_authenticate(user=self.propietario)
+        respuesta_propia = self.actualizar(self.inscripcion_futura, cambio)
+        self.assertEqual(respuesta_propia.status_code, status.HTTP_200_OK)
+        self.inscripcion_futura.refresh_from_db()
+        self.assertEqual(self.inscripcion_futura.asistente_id, self.otro_asistente.pk)
+        self.assertEqual(self.inscripcion_futura.creado_por_id, self.propietario.pk)
