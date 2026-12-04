@@ -78,6 +78,112 @@ class PermisosAPITests(APITestCase):
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED, respuesta.data)
         return respuesta.data
 
+    def test_detalles_conservan_el_contrato_json(self):
+        usuario_a = get_user_model().objects.get(email="a@example.com")
+        usuario_b = get_user_model().objects.get(email="b@example.com")
+        casos = {
+            "evento": {
+                "id": self.evento["id"],
+                "nombre": "Taller",
+                "descripcion": "",
+                "fecha": self.evento["fecha"],
+                "lugar": "Salón",
+                "cupo": 10,
+                "cupos_disponibles": 9,
+                "creado_por": usuario_a.pk,
+                "creado_por_nombre": "A",
+                "es_creador": False,
+            },
+            "asistente": {
+                "id": self.asistente["id"],
+                "nombre": "Asistente",
+                "correo": "asistente@example.com",
+                "programa": "Ingeniería",
+                "creado_por": usuario_a.pk,
+            },
+            "inscripcion": {
+                "id": self.inscripcion["id"],
+                "evento": self.evento["id"],
+                "evento_nombre": "Taller",
+                "asistente": self.asistente["id"],
+                "asistente_nombre": "Asistente",
+                "fecha_inscripcion": self.inscripcion["fecha_inscripcion"],
+                "asistio": False,
+                "creado_por": usuario_b.pk,
+            },
+        }
+        for recurso, esperado in casos.items():
+            with self.subTest(recurso=recurso):
+                respuesta = self.client.get(reverse(f"{recurso}-detail", args=[esperado["id"]]))
+                self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+                datos = respuesta.json()
+                self.assertEqual(datos, esperado)
+                for campo, valor in esperado.items():
+                    self.assertIs(type(datos[campo]), type(valor), campo)
+
+        usuario_a.first_name = ""
+        usuario_a.save(update_fields=["first_name"])
+        detalle = self.client.get(reverse("evento-detail", args=[self.evento["id"]])).json()
+        self.assertEqual(detalle["creado_por_nombre"], usuario_a.get_username())
+
+    def test_detalles_preservan_nulos_en_registros_sin_creador(self):
+        for recurso, modelo, registro in (
+            ("evento", Evento, self.evento),
+            ("asistente", Asistente, self.asistente),
+            ("inscripcion", Inscripcion, self.inscripcion),
+        ):
+            with self.subTest(recurso=recurso):
+                modelo.objects.filter(pk=registro["id"]).update(creado_por=None)
+                respuesta = self.client.get(reverse(f"{recurso}-detail", args=[registro["id"]]))
+                self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+                datos = respuesta.json()
+                self.assertIsNone(datos["creado_por"])
+                if recurso == "evento":
+                    self.assertIsNone(datos["creado_por_nombre"])
+                    self.assertIs(datos["es_creador"], False)
+
+    def test_post_y_patch_ignoran_los_campos_de_solo_lectura(self):
+        autor = self.evento["creado_por"]
+        autor_ajeno = {"creado_por": self.inscripcion["creado_por"]}
+        campos_evento = {
+            **autor_ajeno, "creado_por_nombre": "Otro autor", "es_creador": False, "cupos_disponibles": 100,
+        }
+        evento = self.crear(self.cliente_a, "evento", {
+            "nombre": "Segundo taller", "lugar": "Aula", "fecha": self.evento["fecha"], "cupo": 6,
+            **campos_evento,
+        })
+        asistente = self.crear(self.cliente_a, "asistente", {
+            "nombre": "Otra persona", "correo": "otra@example.com", "programa": "Ingeniería",
+            **autor_ajeno,
+        })
+        campos_inscripcion = {
+            **autor_ajeno, "evento_nombre": "Otro evento", "asistente_nombre": "Otro asistente",
+            "asistio": True, "fecha_inscripcion": self.evento["fecha"],
+        }
+        inscripcion = self.crear(self.cliente_a, "inscripcion", {
+            "evento": self.evento["id"], "asistente": asistente["id"], **campos_inscripcion,
+        })
+        self.assertNotEqual(inscripcion["fecha_inscripcion"], campos_inscripcion["fecha_inscripcion"])
+        casos = (
+            ("evento", evento, campos_evento, {
+                "creado_por": autor, "creado_por_nombre": "A", "es_creador": True, "cupos_disponibles": 6,
+            }),
+            ("asistente", asistente, autor_ajeno, {"creado_por": autor}),
+            ("inscripcion", inscripcion, campos_inscripcion, {
+                "creado_por": autor, "evento_nombre": "Taller", "asistente_nombre": "Otra persona",
+                "asistio": False, "fecha_inscripcion": inscripcion["fecha_inscripcion"],
+            }),
+        )
+        for recurso, creado, entrada, esperado in casos:
+            with self.subTest(recurso=recurso):
+                self.assertEqual({campo: creado[campo] for campo in esperado}, esperado)
+                ruta = reverse(f"{recurso}-detail", args=[creado["id"]])
+                respuesta = self.cliente_a.patch(ruta, entrada, format="json")
+                self.assertEqual(respuesta.status_code, status.HTTP_200_OK, respuesta.data)
+                datos = respuesta.json()
+                self.assertEqual({campo: datos[campo] for campo in esperado}, esperado)
+                self.assertEqual(self.client.get(ruta).json()["creado_por"], autor)
+
     def test_inscritos_es_publico_y_es_creador_depende_de_la_inscripcion(self):
         casos = (
             ("visitante", self.client, False),
@@ -212,6 +318,36 @@ class PermisosAPITests(APITestCase):
 
         self.assertRedirects(respuesta, inicio, fetch_redirect_response=False)
         self.assertEqual(self.client.session[SESSION_KEY], str(usuario.pk))
+
+
+class EsquemaAPITests(APITestCase):
+    def test_esquema_publico_declara_tipos_y_solo_lectura(self):
+        respuesta = self.client.get(reverse("schema"), {"format": "json"})
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        esquemas = respuesta.json()["components"]["schemas"]
+        entero = {"type": "integer", "readOnly": True}
+        booleano = {"type": "boolean", "readOnly": True}
+        texto = {"type": "string", "readOnly": True}
+        creador = {**entero, "nullable": True}
+        esperados = {
+            "Evento": {
+                "creado_por": creador,
+                "creado_por_nombre": {**texto, "nullable": True},
+                "cupos_disponibles": entero,
+                "es_creador": booleano,
+            },
+            "Asistente": {"creado_por": creador},
+            "Inscripcion": {
+                "creado_por": creador, "evento_nombre": texto, "asistente_nombre": texto,
+            },
+            "Inscrito": {
+                "creado_por": creador, "inscripcion_creado_por": creador, "es_creador": booleano,
+            },
+        }
+        for modelo, campos in esperados.items():
+            with self.subTest(modelo=modelo):
+                propiedades = esquemas[modelo]["properties"]
+                self.assertEqual({campo: propiedades[campo] for campo in campos}, campos)
 
 
 @override_settings(FIREBASE_PROJECT_ID="eventos-pruebas")

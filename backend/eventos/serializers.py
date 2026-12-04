@@ -18,6 +18,7 @@ from .models import Evento, Asistente, Inscripcion
 
 class EventoSerializer(serializers.ModelSerializer):
     cupos_disponibles = serializers.SerializerMethodField()
+    creado_por = serializers.IntegerField(source="creado_por_id", read_only=True, allow_null=True)
     creado_por_nombre = serializers.SerializerMethodField()
     es_creador = serializers.SerializerMethodField()
 
@@ -35,17 +36,16 @@ class EventoSerializer(serializers.ModelSerializer):
             "creado_por_nombre",
             "es_creador",
         ]
-        read_only_fields = ["creado_por", "es_creador"]
 
-    def get_creado_por_nombre(self, obj):
+    def get_creado_por_nombre(self, obj) -> str | None:
         if obj.creado_por_id is None:
             return None
         return obj.creado_por.get_full_name() or obj.creado_por.get_username()
 
-    def get_cupos_disponibles(self, obj):
+    def get_cupos_disponibles(self, obj) -> int:
         return obj.cupo - obj.inscripciones.count()
 
-    def get_es_creador(self, obj):
+    def get_es_creador(self, obj) -> bool:
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return False
@@ -78,10 +78,11 @@ class EventoSerializer(serializers.ModelSerializer):
 
 
 class AsistenteSerializer(serializers.ModelSerializer):
+    creado_por = serializers.IntegerField(source="creado_por_id", read_only=True, allow_null=True)
+
     class Meta:
         model = Asistente
         fields = ["id", "nombre", "correo", "programa", "creado_por"]
-        read_only_fields = ["creado_por"]
 
 
 class InscritoSerializer(serializers.ModelSerializer):
