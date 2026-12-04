@@ -83,7 +83,7 @@ function Inicio() {
 
         const respuesta = await apiFetch(
           `/api/eventos/?${parametros.toString()}`,
-          { public: true }
+          { public: !usuario }
         );
 
         if (!activo) return;
@@ -112,7 +112,7 @@ function Inicio() {
     return () => {
       activo = false;
     };
-  }, [pagina, lugar, actualizacion]);
+  }, [pagina, lugar, actualizacion, usuario]);
 
   function formatearFecha(fecha) {
     return new Date(fecha).toLocaleString("es-CO", {
