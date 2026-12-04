@@ -78,15 +78,17 @@ export function PaginacionEventos({ pagina, total, anterior, siguiente, cambiarP
   return (
     <nav className="paginacion-eventos" aria-label="Páginas de eventos">
       <span>{total} {total === 1 ? "evento" : "eventos"}</span>
-      <div className="acciones-evento">
-        <button className="boton-maqueta" disabled={!anterior} onClick={() => cambiarPagina(pagina - 1)}>
-          Anterior
-        </button>
-        <span>Página {pagina}</span>
-        <button className="boton-maqueta" disabled={!siguiente} onClick={() => cambiarPagina(pagina + 1)}>
-          Siguiente
-        </button>
-      </div>
+      {total > 0 && (
+        <div className="acciones-evento">
+          <button className="boton-maqueta" disabled={!anterior} onClick={() => cambiarPagina(pagina - 1)}>
+            Anterior
+          </button>
+          <span>Página {pagina}</span>
+          <button className="boton-maqueta" disabled={!siguiente} onClick={() => cambiarPagina(pagina + 1)}>
+            Siguiente
+          </button>
+        </div>
+      )}
     </nav>
   );
 }

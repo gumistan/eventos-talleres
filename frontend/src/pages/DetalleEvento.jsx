@@ -1,10 +1,11 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { apiFetch } from "../services/api";
 
 function DetalleEvento() {
   const { id } = useParams();
+  const { search } = useLocation();
 
   const [evento, setEvento] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -59,7 +60,7 @@ function DetalleEvento() {
     <div className="min-h-screen bg-gray-100 p-6">
       <div className="max-w-3xl mx-auto">
         <Link
-          to="/eventos"
+          to={{ pathname: "/eventos", search }}
           className="inline-block mb-6 text-blue-600 font-medium hover:underline"
         >
           Volver a eventos

@@ -7,6 +7,7 @@ import {
   Navigate,
   Link,
   useNavigate,
+  useSearchParams,
 } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -47,17 +48,26 @@ async function obtenerTodos(endpoint) {
 function Inicio() {
   const { usuario, cerrarSesion } = useAuth();
   const navigate = useNavigate();
+  const [parametros, setParametros] = useSearchParams();
 
-  const [eventos, setEventos] = useState([]);
-  const [busqueda, setBusqueda] = useState("");
-  const [lugar, setLugar] = useState("");
-  const [pagina, setPagina] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [haySiguiente, setHaySiguiente] = useState(false);
-  const [hayAnterior, setHayAnterior] = useState(false);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const busqueda = parametros.get("search") ?? "";
+  const lugar = parametros.get("lugar") ?? "";
+  const paginaSolicitada = Number(parametros.get("page"));
+  const pagina = Number.isSafeInteger(paginaSolicitada) && paginaSolicitada > 0
+    ? paginaSolicitada
+    : 1;
+  const filtros = new URLSearchParams({ page: String(pagina) });
+  if (busqueda.trim()) filtros.set("search", busqueda.trim());
+  if (lugar.trim()) filtros.set("lugar", lugar.trim());
+  const ruta = `/api/eventos/?${filtros}`;
+
+  const [resultado, setResultado] = useState(null);
   const [actualizacion, setActualizacion] = useState(0);
+  const consultaActual =
+    resultado?.ruta === ruta && resultado.usuario === usuario &&
+    resultado.actualizacion === actualizacion
+      ? resultado
+      : null;
 
   const [asistenteExistente, setAsistenteExistente] = useState(null);
   const [eventoSeleccionado, setEventoSeleccionado] = useState(null);
@@ -68,61 +78,62 @@ function Inicio() {
   const [tipoMensaje, setTipoMensaje] = useState("");
 
   useEffect(() => {
-    let activo = true;
+    const control = new AbortController();
+    const consulta = { ruta, usuario, actualizacion };
 
     async function cargarEventos() {
       try {
-        setCargando(true);
-        setError("");
-
-        const parametros = new URLSearchParams();
-        parametros.set("page", pagina);
-        if (lugar.trim()) {
-          parametros.set("lugar", lugar.trim());
+        const datos = await apiFetch(ruta, {
+          public: !usuario,
+          signal: control.signal,
+        });
+        if (!control.signal.aborted) {
+          setResultado({ ...consulta, datos });
         }
-
-        const respuesta = await apiFetch(
-          `/api/eventos/?${parametros.toString()}`,
-          { public: !usuario }
-        );
-
-        if (!activo) return;
-
-        const ahora = new Date();
-        setEventos((respuesta.results || []).filter((evento) => new Date(evento.fecha) >= ahora));
-        setTotal(respuesta.count || 0);
-        setHaySiguiente(Boolean(respuesta.next));
-        setHayAnterior(Boolean(respuesta.previous));
       } catch (err) {
-        if (activo) {
-          setError(err.message || "No se pudieron cargar los eventos.");
+        if (control.signal.aborted) return;
+
+        if (err.status === 404 && pagina > 1) {
+          setParametros((actuales) => {
+            const siguientes = new URLSearchParams(actuales);
+            siguientes.set("page", "1");
+            return siguientes;
+          }, { replace: true });
+          return;
         }
-      } finally {
-        if (activo) {
-          setCargando(false);
-        }
+
+        setResultado({
+          ...consulta,
+          error: err.message || "No se pudieron cargar los eventos.",
+        });
       }
     }
 
     cargarEventos();
 
-    return () => {
-      activo = false;
-    };
-  }, [pagina, lugar, actualizacion, usuario]);
+    return () => control.abort();
+  }, [ruta, pagina, actualizacion, usuario, setParametros]);
 
-  const eventosFiltrados = eventos.filter((evento) => {
-    const texto = busqueda.toLowerCase();
-    return (
-      (evento.nombre || "").toLowerCase().includes(texto) ||
-      (evento.descripcion || "").toLowerCase().includes(texto)
-    );
-  });
+  const datos = consultaActual?.datos;
+  const eventos = datos?.results ?? [];
+  const error = consultaActual?.error;
 
   function cambiarFiltro(campo, valor) {
-    const actualizar = { busqueda: setBusqueda, lugar: setLugar };
-    actualizar[campo](valor);
-    setPagina(1);
+    const siguientes = new URLSearchParams(parametros);
+    const nombre = campo === "busqueda" ? "search" : "lugar";
+    if (valor) {
+      siguientes.set(nombre, valor);
+    } else {
+      siguientes.delete(nombre);
+    }
+    siguientes.set("page", "1");
+    setParametros(siguientes, { replace: true });
+  }
+
+  function cambiarPagina(nuevaPagina) {
+    const siguientes = new URLSearchParams(parametros);
+    siguientes.set("page", String(nuevaPagina));
+    setParametros(siguientes);
   }
 
   async function abrirInscripcion(evento) {
@@ -264,7 +275,7 @@ function Inicio() {
       <main className="contenedor-maqueta">
         <section className="panel-maqueta" aria-labelledby="eventos-titulo">
           <div className="encabezado-panel">
-            <h1 id="eventos-titulo">Próximos eventos</h1>
+            <h1 id="eventos-titulo">Eventos</h1>
             {usuario && (
               <Link to="/crear-evento" className="boton-maqueta boton-principal">Nuevo evento</Link>
             )}
@@ -277,7 +288,7 @@ function Inicio() {
             </p>
           )}
 
-          {cargando ? (
+          {!consultaActual ? (
             <p className="estado-eventos" role="status">Cargando eventos…</p>
           ) : error ? (
             <div className="estado-eventos">
@@ -286,17 +297,23 @@ function Inicio() {
                 Reintentar
               </button>
             </div>
-          ) : eventosFiltrados.length === 0 ? (
-            <p className="estado-eventos" role="status">
-              {busqueda.trim() || lugar.trim()
-                ? "No se encontraron eventos con esos filtros."
-                : "No hay próximos eventos disponibles."}
-            </p>
           ) : (
             <>
-              {eventosFiltrados.map((evento) => (
+              {eventos.length === 0 && (
+                <p className="estado-eventos" role="status">
+                  {busqueda.trim() || lugar.trim()
+                    ? "No se encontraron eventos con esos filtros."
+                    : "No hay eventos disponibles."}
+                </p>
+              )}
+              {eventos.map((evento) => (
                 <FilaEvento key={evento.id} evento={evento}>
-                  <Link to={`/eventos/${evento.id}`} className="boton-maqueta">Ver detalles</Link>
+                  <Link
+                    to={{ pathname: `/eventos/${evento.id}`, search: parametros.toString() }}
+                    className="boton-maqueta"
+                  >
+                    Ver detalles
+                  </Link>
                   <Link to={`/eventos/${evento.id}/inscritos`} className="boton-maqueta">Ver inscritos</Link>
                   {usuario && evento.es_creador && (
                     <Link to={`/eventos/${evento.id}/editar`} className="boton-maqueta">Editar</Link>
@@ -314,10 +331,10 @@ function Inicio() {
               ))}
               <PaginacionEventos
                 pagina={pagina}
-                total={total}
-                anterior={hayAnterior}
-                siguiente={haySiguiente}
-                cambiarPagina={setPagina}
+                total={datos.count}
+                anterior={Boolean(datos.previous)}
+                siguiente={Boolean(datos.next)}
+                cambiarPagina={cambiarPagina}
               />
             </>
           )}
