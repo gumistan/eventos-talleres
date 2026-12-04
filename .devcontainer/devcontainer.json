@@ -1,10 +1,16 @@
 {
-  "name": "API con Django REST Framework",
+  "name": "Eventos y talleres",
   "image": "mcr.microsoft.com/devcontainers/python:3.13",
-  "postCreateCommand": "pip install -r requirements.txt && python manage.py migrate",
-  "forwardPorts": [8000],
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": {
+      "version": "24"
+    }
+  },
+  "postCreateCommand": "cd backend && python -m pip install -r requirements.txt && python manage.py migrate && cd ../frontend && npm ci",
+  "forwardPorts": [8000, 5173],
   "portsAttributes": {
-    "8000": { "label": "Django", "onAutoForward": "notify" }
+    "8000": { "label": "Django", "onAutoForward": "notify" },
+    "5173": { "label": "Vite", "onAutoForward": "notify" }
   },
   "customizations": {
     "vscode": {

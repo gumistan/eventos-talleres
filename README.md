@@ -1,104 +1,148 @@
-# Plantilla: API con Django REST Framework
+# Eventos y talleres — Grupo C
 
-Proyecto base para la actividad de API desplegada de Programación Web. Trae resuelta la configuración del entorno y del despliegue; la API la construyes tú.
+Monorepo de eventos, inscripciones y asistencia. La API está en `backend/` con Django REST Framework. La interfaz de `frontend/` usa React, Vite e inicio de sesión con Google mediante Firebase Authentication.
 
-## Qué trae
+- [Repositorio en GitHub](https://github.com/gumistan/eventos-talleres)
+- [Aplicación en Vercel](https://eventos-talleres-tawny.vercel.app/eventos)
+- [API en Render](https://api-drf-cieo.onrender.com/api/)
 
-- Django 6.1.2 con Django REST Framework, django-filter y drf-spectacular ya instalados y registrados.
-- `config/settings.py` preparado para correr igual en tu Codespace y en Render: lee la clave secreta, el modo de depuración y la base de datos de variables de entorno.
-- Swagger listo en `/api/docs/` y el esquema OpenAPI en `/api/schema/`.
-- Configuración de GitHub Codespaces (`.devcontainer/`), para trabajar desde el navegador.
-- Archivos de despliegue para Render: `build.sh`, `render.yaml` y `.python-version`.
-- `herramientas/verificar.py`, que revisa tu API desplegada contra el contrato de la actividad.
-- Las carpetas `evidencias/` y `colecciones/`, vacías, para tus entregables.
+## Requisitos
 
-Lo que no trae: tu app, tus modelos, serializadores, vistas ni rutas.
+- Python 3.13, según `.python-version`.
+- Node.js 24 LTS desde 24.12, con npm.
+- Un proyecto Firebase con una aplicación web y el proveedor Google habilitado. En Firebase Authentication, agrega el host donde abres el frontend a **Dominios autorizados**, por ejemplo `localhost` para desarrollo o `eventos-talleres-tawny.vercel.app` para producción. [Configurar Google en Firebase Authentication](https://firebase.google.com/docs/auth/web/google-signin)
 
-## 1. Crea tu repositorio
+## Desarrollo local
 
-1. En la página de esta plantilla, haz clic en **Use this template > Create a new repository**.
-2. Créalo en la cuenta de uno de los integrantes, público, con un nombre como `api-grupo-4`.
-3. En **Settings > Collaborators**, agrega a los otros dos integrantes. Cada uno acepta la invitación desde su correo o desde github.com.
+### Backend
 
-## 2. Abre tu Codespace
-
-1. En tu repositorio: **Code > Codespaces > Create codespace on main**.
-2. Espera a que termine de instalar. La primera vez tarda unos minutos porque instala los paquetes y corre las migraciones.
-3. En la terminal:
+Prepara el entorno de Django en Bash desde la raíz del repositorio.
 
 ```bash
-python manage.py runserver
+python3.13 -m venv .venv
+source .venv/bin/activate
+cd backend
+python -m pip install -r requirements.txt
+cp .env.example .env
 ```
 
-4. Aparece un aviso para abrir el puerto 8000. Ábrelo. Prueba `/admin/` y `/api/docs/`. `/api/` responde 404 hasta que agregues tu router.
-
-Cuando termines de trabajar, detén el Codespace en github.com/codespaces. La cuenta gratis trae 120 horas de cómputo al mes, y un Codespace de 2 núcleos gasta 2 por cada hora encendido.
-
-## 3. Construye tu API
+Django lee las variables del proceso. Edita `backend/.env` y carga sus variables desde `backend/` con Bash.
 
 ```bash
-python manage.py startapp nombre_de_tu_app
+set -a
+source ./.env
+set +a
 ```
 
-- Agrega la app en `INSTALLED_APPS` de `config/settings.py`.
-- Crea `nombre_de_tu_app/urls.py` con tu router e inclúyelo en `config/urls.py` con `path("api/", include("nombre_de_tu_app.urls"))`.
-- Completa el diccionario `REST_FRAMEWORK` de `settings.py` con lo que pide el contrato, por ejemplo la paginación.
-- Cambia `TITLE` en `SPECTACULAR_SETTINGS` por el nombre de tu proyecto.
-
-Haz commits pequeños y frecuentes, y que cada integrante haga los suyos.
-
-## 4. Despliega en Render
-
-1. Crea una cuenta en render.com con tu usuario de GitHub.
-2. En el panel: **New > Blueprint**, y elige tu repositorio. Render lee `render.yaml` y crea dos cosas, ambas en plan gratis: la base de datos Postgres y el servicio web.
-3. Te pide tres valores para el usuario administrador: `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` y `DJANGO_SUPERUSER_PASSWORD`. Escríbelos y guárdalos; con ellos entras a `/admin/`.
-4. Espera a que el despliegue termine. Tu API queda en una URL como `https://api-drf-xxxx.onrender.com/api/`.
-
-Cada `git push` a `main` vuelve a desplegar.
-
-**Si prefieres hacerlo a mano**, sin Blueprint: crea primero una base **Postgres** gratis y luego un **Web Service** con estos datos:
-
-| Campo | Valor |
-|---|---|
-| Build Command | `bash build.sh` |
-| Start Command | `python -m gunicorn config.wsgi:application` |
-| `DATABASE_URL` | la *Internal Database URL* de tu base |
-| `SECRET_KEY` | un texto largo y aleatorio |
-| `DJANGO_SUPERUSER_*` | los tres valores del administrador |
-
-## 5. Verifica tu API
-
-Para probar `GET /api/yo/`, configura `FIREBASE_PROJECT_ID` con el ID del proyecto
-de Firebase y `GOOGLE_APPLICATION_CREDENTIALS` con la ruta al archivo de credenciales
-de la cuenta de servicio. Exporta ambas variables antes de iniciar Django.
-En Render, configura las variables en el servicio y apunta la segunda al archivo
-secreto de Render. Guarda las credenciales fuera del repositorio.
-
-Envía un ID token obtenido al iniciar sesión con Google en Firebase en el encabezado
-`Authorization: Bearer <ID_TOKEN>`. La primera petición válida registra al usuario
-en Django y devuelve su ID, nombre y correo.
-
-### Conectar el frontend a la API
-
-En desarrollo Django permite peticiones desde Vite en `http://localhost:5173`
-y `http://127.0.0.1:5173` mientras `DEBUG=True`.
-En Render, agrega `CORS_ALLOWED_ORIGINS` en **Environment** con el origen real
-del frontend, por ejemplo `https://tu-frontend.vercel.app`. Incluye `https://`
-y omite la ruta y la barra final. Si necesitas varios orígenes, sepáralos con comas.
-La configuración se aplica a las rutas bajo `/api/`.
-
-Desde tu Codespace:
+Para habilitar el login de la API, define `FIREBASE_PROJECT_ID` con el ID del proyecto Firebase. `FIREBASE_SERVICE_ACCOUNT` debe contener el **JSON completo**, con los saltos de la clave privada representados tal como vienen en el JSON original. Cárgalo desde un archivo privado fuera del repositorio.
 
 ```bash
-python herramientas/verificar.py https://tu-api.onrender.com --repo .
+FIREBASE_SERVICE_ACCOUNT="$(cat /ruta/privada/firebase-service-account.json)" &&
+  export FIREBASE_SERVICE_ACCOUNT
 ```
 
-El script lee el esquema de tu propia API, revisa el contrato mínimo y la carpeta de evidencias, y te dice qué falta. Córrelo cuantas veces quieras.
+Con las variables exportadas en esa terminal, aplica las migraciones e inicia Django.
 
-## Cosas que te pueden pasar
+```bash
+python manage.py migrate && python manage.py runserver
+```
 
-- **La primera petición tarda casi un minuto.** El plan gratis de Render apaga el servicio tras 15 minutos sin uso. Espera a que despierte y vuelve a intentar.
-- **`DisallowedHost` o `Bad Request (400)` al abrir tu URL.** El dominio no está en `ALLOWED_HOSTS`. En Render se agrega solo con `RENDER_EXTERNAL_HOSTNAME`; si usas un dominio propio, agrégalo a mano.
-- **`CSRF verification failed` al usar los formularios de la API navegable en el Codespace.** Abre la API desde la URL del puerto reenviado, la que termina en `app.github.dev`. `settings.py` ya la registra.
-- **La API navegable se ve sin estilos en Render.** Revisa en el log del despliegue que `collectstatic` haya corrido.
-- **La base de datos gratis de Render vence a los 30 días.** Alcanza para la actividad. Después de eso tus datos se pierden.
+En PowerShell, prepara el entorno desde la raíz y asigna las variables al proceso con `$env:`. Consulta `backend/.env.example` para las demás variables.
+
+```powershell
+py -3.13 -m venv .venv
+Set-Location backend
+..\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:DEBUG = 'True'
+$env:FIREBASE_PROJECT_ID = 'ID_DE_TU_PROYECTO'
+$env:FIREBASE_SERVICE_ACCOUNT = Get-Content -LiteralPath 'C:\ruta\privada\firebase-service-account.json' -Raw -Encoding utf8 -ErrorAction Stop
+..\.venv\Scripts\python.exe manage.py migrate
+if ($LASTEXITCODE -ne 0) { throw 'No se pudieron aplicar las migraciones.' }
+..\.venv\Scripts\python.exe manage.py runserver
+```
+
+Para trabajar solo con lecturas públicas, puedes omitir las dos variables de Firebase y el comando que carga el JSON. Django usa SQLite en `backend/db.sqlite3` cuando `DATABASE_URL` está sin definir. Para usar el admin local, crea un usuario con `python manage.py createsuperuser` desde `backend/`, con el mismo intérprete.
+
+La API local está en `http://127.0.0.1:8000/api/`. Swagger está en `/api/docs/` y el admin en `/admin/`.
+
+### Frontend
+
+Abre otra terminal en la raíz del repositorio para preparar el frontend.
+
+```bash
+cd frontend
+npm ci
+cp .env.example .env.local
+```
+
+En PowerShell, usa `Copy-Item .env.example .env.local` para la copia. Vite toma el origen de Django y la configuración web de Firebase de `frontend/.env.local`.
+
+- `VITE_API_URL=http://127.0.0.1:8000` para usar Django localmente. Escribe el origen sin `/api/` ni barra final. Los endpoints que recibe `apiFetch` ya incluyen `/api/`.
+- Las seis variables `VITE_FIREBASE_*` de la configuración de la aplicación web de Firebase. Usa el mismo proyecto que en `FIREBASE_PROJECT_ID` del backend.
+
+Vite carga `.env.local` al iniciar. Reinicia Vite después de cambiarlo. Las variables `VITE_*` se incluyen en el código que recibe el navegador y deben contener solo configuración pública. Conserva el JSON de cuenta de servicio, `SECRET_KEY`, `DATABASE_URL` y la contraseña del admin en el backend. [Variables de entorno de Vite](https://vite.dev/guide/env-and-mode)
+
+```bash
+npm run dev -- --strictPort
+```
+
+Abre `http://localhost:5173/eventos`. Con `DEBUG=True`, Django permite los orígenes locales `http://localhost:5173` y `http://127.0.0.1:5173` para las rutas `/api/`.
+
+### Codespaces
+
+El Dev Container instala las dependencias de ambos directorios, ejecuta las migraciones desde `backend/` y reenvía los puertos 8000 y 5173. Configura Firebase como en desarrollo local. Si abres las URL reenviadas en el navegador, exporta sus orígenes HTTPS antes de iniciar cada servidor.
+
+```bash
+# En backend/, después de exportar sus variables
+export CORS_ALLOWED_ORIGINS="https://${CODESPACE_NAME}-5173.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+python manage.py runserver 0.0.0.0:8000
+
+# En otra terminal, desde frontend/
+export VITE_API_URL="https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+export __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS="${CODESPACE_NAME}-5173.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+npm run dev -- --host 0.0.0.0 --strictPort
+```
+
+Autoriza también el host reenviado de Vite en Firebase. Para que el frontend consulte la API desde otro origen, usa un puerto 8000 accesible para el navegador. Si el puerto HTTPS privado requiere autenticación adicional, usa el reenvío a `localhost` desde VS Code o ajusta la visibilidad del puerto según las políticas de tu equipo. [Hosts permitidos en Vite](https://vite.dev/config/server-options#server-allowedhosts)
+
+## Despliegue
+
+### Render · Django y Postgres
+
+`render.yaml` usa `backend` como directorio raíz y fija Python 3.13.18. El comando de compilación es `bash build.sh` y el de inicio es `python -m gunicorn config.wsgi:application`. Gunicorn usa el `PORT` de Render.
+
+El backend toma sus variables de **Environment** del servicio.
+
+- `FIREBASE_PROJECT_ID` con el ID del proyecto Firebase y `FIREBASE_SERVICE_ACCOUNT` con el contenido del JSON privado.
+- `CORS_ALLOWED_ORIGINS=https://eventos-talleres-tawny.vercel.app`. Para varios frontends, separa sus orígenes con comas. Cada origen incluye el esquema y omite la ruta `/eventos`.
+- `DATABASE_URL` con la conexión a Postgres y `SECRET_KEY` con una clave privada. El Blueprint enlaza la base y genera la clave. Render también proporciona `RENDER` y `RENDER_EXTERNAL_HOSTNAME`.
+- `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` y `DJANGO_SUPERUSER_PASSWORD` si quieres crear el admin inicial. Para omitir la creación, deja el nombre de usuario sin definir. Una vez creado, el build conserva ese administrador y su contraseña.
+
+Render usa `DEBUG=False` por defecto. El Blueprint declara `WEB_CONCURRENCY=2`. Si el servicio ya existe, añade en el panel las variables marcadas con `sync: false`. [Variables y secretos del Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
+
+El build instala dependencias, recolecta archivos estáticos y aplica las migraciones. Si una migración detecta inscripciones duplicadas, el log muestra los IDs que hay que resolver. Un fallo al crear el administrador también detiene el build.
+
+### Vercel · React y Vite
+
+Configura **Root Directory** en `frontend`, el preset **Vite** y Node.js **24.x**. Usa `npm ci` para instalar, `npm run build` para compilar y `dist` como salida. `frontend/vercel.json` dirige las rutas de React a `index.html`. [Vite en Vercel](https://vercel.com/docs/frameworks/frontend/vite)
+
+Configura las variables públicas de `frontend/.env.example` en **Environment Variables** de Vercel.
+
+- `VITE_API_URL=https://api-drf-cieo.onrender.com`.
+- Las seis variables `VITE_FIREBASE_*` de la aplicación web Firebase.
+
+Vuelve a desplegar el frontend al cambiar estas variables, ya que Vite las incorpora al compilar. [Variables de entorno de Vercel](https://vercel.com/docs/environment-variables)
+
+## Verificación
+
+Ejecuta los chequeos de Django desde `backend/`.
+
+```bash
+python manage.py check
+python manage.py test
+python herramientas/verificar.py https://api-drf-cieo.onrender.com --repo ..
+```
+
+Desde `frontend/`, ejecuta `npm run build`. Para verificar el flujo autenticado, entra con Google en el frontend y comprueba que `GET /api/yo/` responde con tu perfil. La API espera `Authorization: Bearer` con el ID token de Firebase. Si la API devuelve `503` al verificar la sesión, revisa las variables de Firebase del backend y el log del servicio.
+
+La colección de Postman y su configuración están en [`colecciones/`](colecciones/).
