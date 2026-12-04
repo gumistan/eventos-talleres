@@ -24,6 +24,16 @@ function Perfil() {
     programa: "",
   });
 
+  const nombreUsuario =
+    usuario?.displayName || datos?.nombre || "Usuario";
+
+  const iniciales = nombreUsuario
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((parte) => parte[0].toUpperCase())
+    .join("");
+
   async function cargarPerfil() {
     try {
       if (!usuario) {
@@ -75,7 +85,9 @@ function Perfil() {
 
         todosLosEventos = [...todosLosEventos, ...eventos];
 
-        hayMasPaginas = !Array.isArray(respuesta) && Boolean(respuesta.next);
+        hayMasPaginas =
+          !Array.isArray(respuesta) && Boolean(respuesta.next);
+
         pagina++;
       }
 
@@ -131,6 +143,7 @@ function Perfil() {
       setDatos(resultado);
       setCreando(false);
       setEditando(false);
+
       setMensaje(
         creando
           ? "Perfil creado correctamente."
@@ -184,9 +197,28 @@ function Perfil() {
         <div className="bg-white rounded-xl shadow-md p-8">
           {volverAEventos}
 
-          <h1 className="text-2xl font-bold mb-6">
-            {creando ? "Crear mi perfil de asistente" : "Perfil del usuario"}
-          </h1>
+          <div className="flex items-center gap-4 mb-6">
+            {usuario?.photoURL ? (
+              <img
+                src={usuario.photoURL}
+                alt="Foto de perfil"
+                className="w-20 h-20 rounded-full object-cover border"
+              />
+            ) : (
+              <div className="w-20 h-20 rounded-full bg-blue-600 text-white flex items-center justify-center text-2xl font-bold">
+                {iniciales}
+              </div>
+            )}
+
+            <div>
+              <h1 className="text-2xl font-bold">
+                {creando ? "Crear mi perfil de asistente" : "Mi perfil"}
+              </h1>
+              <p className="text-gray-500">
+                {usuario?.email}
+              </p>
+            </div>
+          </div>
 
           {mensaje && (
             <p className="mb-4 bg-green-100 text-green-700 p-3 rounded-lg">
@@ -272,10 +304,15 @@ function Perfil() {
           ) : (
             <>
               <div className="space-y-4">
-                <p><strong>ID:</strong> {datos.id}</p>
-                <p><strong>Nombre:</strong> {datos.nombre}</p>
-                <p><strong>Correo:</strong> {datos.correo}</p>
-                <p><strong>Programa:</strong> {datos.programa}</p>
+                <p>
+                  <strong>Nombre:</strong> {datos.nombre}
+                </p>
+                <p>
+                  <strong>Correo:</strong> {datos.correo}
+                </p>
+                <p>
+                  <strong>Programa:</strong> {datos.programa}
+                </p>
               </div>
 
               <button
