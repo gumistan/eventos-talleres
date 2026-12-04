@@ -1,15 +1,9 @@
 # Evidencias
 
-Guarda aquí tus capturas de pantalla, con estos nombres. En todas debe verse la URL de tu API en Render (la que termina en `onrender.com`).
+Ejecuta la carpeta **Evidencias en Render** de la [colección Postman](../colecciones/README.md) en el orden indicado. Guarda una captura de cada respuesta en esta carpeta.
 
-| Archivo | Qué debe mostrar |
-|---|---|
-| `01-raiz.png` | `GET /api/` con la lista de tus recursos |
-| `02-lista-paginada.png` | una lista con `count`, `next`, `previous` y `results` |
-| `03-filtro-busqueda-orden.png` | una petición con filtro, búsqueda u orden en la URL y su resultado |
-| `04-crear-201.png` | un POST válido que responde 201 |
-| `05-validacion-400.png` | un POST que rompe una regla de tu variante y el error que devuelve |
-| `06-action.png` | una de tus `@action` funcionando |
-| `07-swagger.png` | tu documentación en `/api/docs/` |
+- `01-sin-token-401.png` muestra `POST /api/eventos/` sin token y la respuesta `401`.
+- `02-con-token-201.png` muestra `POST /api/eventos/` con la cuenta A y la respuesta `201` que incluye el ID del evento creado.
+- `03-otro-usuario-403.png` muestra `PATCH /api/eventos/{id}/` con la cuenta B sobre ese mismo evento y la respuesta `403`.
 
-Puedes usar `.png` o `.jpg`. Lo que importa es que el nombre empiece por el número.
+En cada captura deben verse el método, la URL de Render y el estado HTTP. Oculta el encabezado `Authorization`, los valores de Vault y cualquier dato personal que no haga falta. Mantén los nombres indicados aunque uses la extensión `.jpg`, `.jpeg` o `.webp`.

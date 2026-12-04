@@ -1,16 +1,37 @@
 {
   "info": {
-    "name": "Eventos y Talleres | Evidencias de permisos",
+    "name": "Eventos y Talleres | Revisión de permisos y asistencia",
+    "description": "Ejecuta las carpetas en orden con dos cuentas distintas. Las solicitudes que escriben crean registros de prueba.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base",
-      "value": "https://tu-api.onrender.com",
+      "value": "https://api-drf-cieo.onrender.com",
+      "type": "string"
+    },
+    {
+      "key": "usuario_a",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "usuario_b",
+      "value": "",
       "type": "string"
     },
     {
       "key": "evento_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "asistente_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "inscripcion_id",
       "value": "",
       "type": "string"
     }
@@ -20,7 +41,7 @@
       "name": "Comprobar las cuentas",
       "item": [
         {
-          "name": "Cuenta 1 · Perfil 200",
+          "name": "Cuenta A · Perfil · 200",
           "request": {
             "method": "GET",
             "auth": {
@@ -37,20 +58,39 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "[\"usuario_a\", \"usuario_b\", \"evento_id\", \"asistente_id\", \"inscripcion_id\"].forEach(function (nombre) {",
+                  "    pm.collectionVariables.set(nombre, \"\");",
+                  "});"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"La API responde 200\", function () {",
+                  "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
-                  "});"
+                  "});",
+                  "",
+                  "pm.test(\"La API devuelve el ID de A\", function () {",
+                  "    pm.expect(pm.response.json().id).to.be.a(\"number\");",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set(\"usuario_a\", String(pm.response.json().id));",
+                  "}"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Cuenta 2 · Perfil 200",
+          "name": "Cuenta B · Perfil distinto de A · 200",
           "request": {
             "method": "GET",
             "auth": {
@@ -67,13 +107,35 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"usuario_b\", \"\");"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"La API responde 200\", function () {",
+                  "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
-                  "});"
+                  "});",
+                  "",
+                  "const idA = pm.collectionVariables.get(\"usuario_a\");",
+                  "const idB = pm.response.code === 200 ? pm.response.json().id : null;",
+                  "",
+                  "pm.test(\"A y B son dos cuentas distintas\", function () {",
+                  "    pm.expect(idA, \"Ejecuta primero el perfil de A\").to.be.a(\"string\").and.not.be.empty;",
+                  "    pm.expect(idB).to.be.a(\"number\");",
+                  "    pm.expect(String(idB)).to.not.eql(idA);",
+                  "});",
+                  "",
+                  "if (idA && typeof idB === \"number\" && String(idB) !== idA) {",
+                  "    pm.collectionVariables.set(\"usuario_b\", String(idB));",
+                  "}"
                 ]
               }
             }
@@ -100,7 +162,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Taller de prueba de permisos\",\n  \"descripcion\": \"Registro para las evidencias de la entrega\",\n  \"fecha\": \"2027-01-15T10:00:00-05:00\",\n  \"lugar\": \"Laboratorio 1\",\n  \"cupo\": 20\n}",
+              "raw": "{\n  \"nombre\": \"Taller de prueba de permisos\",\n  \"descripcion\": \"Registro de prueba para la revisión\",\n  \"fecha\": \"{{fecha_evento_prueba}}\",\n  \"lugar\": \"Laboratorio 1\",\n  \"cupo\": 20\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -110,11 +172,20 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"fecha_evento_prueba\", new Date(Date.now() + 7 * 86400000).toISOString());"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"La API responde 401\", function () {",
+                  "pm.test(\"HTTP 401\", function () {",
                   "    pm.response.to.have.status(401);",
                   "});"
                 ]
@@ -123,7 +194,7 @@
           ]
         },
         {
-          "name": "02 · Crear evento con la cuenta 1 · 201",
+          "name": "02 · Crear evento con la cuenta A · 201",
           "request": {
             "method": "POST",
             "auth": {
@@ -145,7 +216,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Taller de prueba de permisos\",\n  \"descripcion\": \"Registro para las evidencias de la entrega\",\n  \"fecha\": \"2027-01-15T10:00:00-05:00\",\n  \"lugar\": \"Laboratorio 1\",\n  \"cupo\": 20\n}",
+              "raw": "{\n  \"nombre\": \"Taller de prueba de permisos\",\n  \"descripcion\": \"Registro de prueba para la revisión\",\n  \"fecha\": \"{{fecha_evento_prueba}}\",\n  \"lugar\": \"Laboratorio 1\",\n  \"cupo\": 20\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -155,16 +226,34 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"fecha_evento_prueba\", new Date(Date.now() + 7 * 86400000).toISOString());",
+                  "pm.collectionVariables.set(\"evento_id\", \"\");",
+                  "pm.collectionVariables.set(\"inscripcion_id\", \"\");"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"La API responde 201\", function () {",
+                  "pm.test(\"HTTP 201\", function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
                   "",
+                  "pm.test(\"El evento pertenece a A\", function () {",
+                  "    pm.expect(String(pm.response.json().creado_por)).to.eql(pm.collectionVariables.get(\"usuario_a\"));",
+                  "});",
+                  "",
                   "if (pm.response.code === 201) {",
-                  "    pm.collectionVariables.set(\"evento_id\", String(pm.response.json().id));",
+                  "    const evento = pm.response.json();",
+                  "    if (String(evento.creado_por) === pm.collectionVariables.get(\"usuario_a\")) {",
+                  "        pm.collectionVariables.set(\"evento_id\", String(evento.id));",
+                  "    }",
                   "}"
                 ]
               }
@@ -172,7 +261,7 @@
           ]
         },
         {
-          "name": "03 · Editar evento con la cuenta 2 · 403",
+          "name": "03 · Editar evento de A con la cuenta B · 403",
           "request": {
             "method": "PATCH",
             "auth": {
@@ -208,8 +297,363 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"La API responde 403\", function () {",
+                  "pm.test(\"HTTP 403\", function () {",
                   "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Autenticación y validación",
+      "item": [
+        {
+          "name": "Consultar perfil con token inválido · 401",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "token-invalido-de-prueba",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/yo/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuenta A · Crear evento con cupo inválido · 400",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_1}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/eventos/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Taller de prueba de permisos\",\n  \"descripcion\": \"Registro de prueba para la revisión\",\n  \"fecha\": \"{{fecha_evento_prueba}}\",\n  \"lugar\": \"Laboratorio 1\",\n  \"cupo\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"fecha_evento_prueba\", new Date(Date.now() + 7 * 86400000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"La validación señala el campo cupo\", function () {",
+                  "    pm.expect(pm.response.json().cupo).to.be.an(\"array\").that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inscritos y asistencia",
+      "description": "Usa el evento creado por A en Evidencias en Render. Crea un asistente de prueba con A y una inscripción con B para diferenciar la propiedad de los registros.",
+      "item": [
+        {
+          "name": "Cuenta A · Crear asistente de prueba · 201",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_1}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/asistentes/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Asistente de prueba de permisos\",\n  \"correo\": \"permisos-{{$guid}}@example.com\",\n  \"programa\": \"Pruebas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"asistente_id\", \"\");",
+                  "pm.collectionVariables.set(\"inscripcion_id\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const asistente = pm.response.json();",
+                  "    pm.collectionVariables.set(\"asistente_id\", String(asistente.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuenta B · Crear inscripción en evento de A · 201",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_2}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/inscripciones/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"evento\": \"{{evento_id}}\",\n  \"asistente\": \"{{asistente_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"inscripcion_id\", \"\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test(\"La inscripción pertenece a B\", function () {",
+                  "    pm.expect(String(pm.response.json().creado_por)).to.eql(pm.collectionVariables.get(\"usuario_b\"));",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    const inscripcion = pm.response.json();",
+                  "    if (String(inscripcion.creado_por) === pm.collectionVariables.get(\"usuario_b\")) {",
+                  "        pm.collectionVariables.set(\"inscripcion_id\", String(inscripcion.id));",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar inscritos sin token · 200",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{base}}/api/eventos/{{evento_id}}/inscritos/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"La inscripción de B aparece en la página pública\", function () {",
+                  "    const pagina = pm.response.json();",
+                  "    const id = pm.collectionVariables.get(\"inscripcion_id\");",
+                  "    pm.expect(pagina).to.have.all.keys(\"count\", \"next\", \"previous\", \"results\");",
+                  "    const inscrito = pagina.results.find(function (fila) { return String(fila.inscripcion_id) === id; });",
+                  "    pm.expect(inscrito).to.be.an(\"object\");",
+                  "    pm.expect(inscrito.es_creador).to.eql(false);",
+                  "    pm.expect(inscrito.asistio).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuenta A · Marcar inscripción ajena · 403",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_1}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/inscripciones/{{inscripcion_id}}/marcar-asistencia/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuenta B · Marcar su inscripción · 200",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_2}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/inscripciones/{{inscripcion_id}}/marcar-asistencia/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"La asistencia queda registrada\", function () {",
+                  "    pm.expect(pm.response.json().asistio).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cuenta B · Repetir asistencia · 400",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{vault:token_cuenta_2}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{base}}/api/inscripciones/{{inscripcion_id}}/marcar-asistencia/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test(\"El error de asistencia está asociado a asistio\", function () {",
+                  "    pm.expect(pm.response.json().asistio).to.eql(\"La asistencia ya se encuentra registrada\");",
                   "});"
                 ]
               }

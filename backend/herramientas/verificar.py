@@ -3,26 +3,37 @@
 Verificador del contrato mínimo de la API.
 
 Uso:
-    python herramientas/verificar.py https://tu-api.onrender.com
-    python herramientas/verificar.py https://tu-api.onrender.com --repo .
+    python herramientas/verificar.py https://api-drf-cieo.onrender.com
+    python herramientas/verificar.py https://api-drf-cieo.onrender.com --repo ..
 
 Revisa tu API desplegada leyendo su propio esquema OpenAPI (/api/schema/),
 así que funciona con cualquier dominio. Con --repo revisa además la carpeta
 de evidencias y la colección de tu cliente de APIs.
 
+Exporta FIREBASE_ID_TOKEN con un ID token de Firebase válido para incluir las
+pruebas de validación 400. Las comprobaciones públicas no usan ese token.
+
 Solo usa la biblioteca estándar de Python: no hay que instalar nada.
 """
 import argparse
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 VERDE, ROJO, AMARILLO, GRIS, FIN = "\033[32m", "\033[31m", "\033[33m", "\033[90m", "\033[0m"
 resultados = []
+RECURSOS = {
+    "eventos": {"nombre", "fecha", "lugar", "cupo"},
+    "asistentes": {"nombre", "correo", "programa"},
+    "inscripciones": {"evento", "asistente"},
+}
+EVIDENCIAS = ("01-sin-token-401", "02-con-token-201", "03-otro-usuario-403")
 
 
 def ok(titulo, detalle=""):
@@ -39,7 +50,7 @@ def aviso(texto):
     print(f"{AMARILLO}!{FIN} {texto}")
 
 
-def pedir(url, metodo="GET", cuerpo=None, timeout=30, acepta="application/json"):
+def pedir(url, metodo="GET", cuerpo=None, timeout=30, acepta="application/json", *, token=None):
     """Devuelve (código, encabezados, texto). No lanza excepción por 4xx/5xx."""
     datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
     req = urllib.request.Request(url, data=datos, method=metodo)
@@ -47,6 +58,8 @@ def pedir(url, metodo="GET", cuerpo=None, timeout=30, acepta="application/json")
     req.add_header("User-Agent", "verificador-api-drf")
     if datos is not None:
         req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
@@ -67,10 +80,51 @@ def despertar(base):
         try:
             codigo, _, _ = pedir(f"{base}/api/", timeout=60)
             return codigo
-        except Exception as e:  # tiempo agotado, DNS, conexión
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             aviso(f"Intento {intento}: la API no responde todavía ({e.__class__.__name__}). Esperando…")
             time.sleep(10)
     return None
+
+
+def es_pagina(datos):
+    return (
+        isinstance(datos, dict)
+        and {"count", "next", "previous", "results"} <= datos.keys()
+        and isinstance(datos["count"], int)
+        and isinstance(datos["results"], list)
+    )
+
+
+def comprobar_post(base, token):
+    # Un cuerpo vacío alcanza las validaciones solo si la solicitud está autenticada.
+    for recurso in RECURSOS:
+        codigo, _, _ = pedir(f"{base}/api/{recurso}/", "POST", {})
+        titulo = f"POST /api/{recurso}/ sin token devuelve 401"
+        if codigo == 401:
+            ok(titulo)
+        else:
+            falla(titulo, f"Respondió {codigo}.")
+
+    if not token:
+        aviso("Validación 400 omitida. Exporta FIREBASE_ID_TOKEN con un ID token válido.")
+        return
+
+    codigo, _, texto = pedir(f"{base}/api/yo/", token=token)
+    perfil = como_json(texto)
+    if codigo != 200 or not isinstance(perfil, dict) or "id" not in perfil:
+        falla("FIREBASE_ID_TOKEN identifica una cuenta en /api/yo/", f"Respondió {codigo}.")
+        aviso("Validación 400 omitida hasta confirmar la autenticación.")
+        return
+    ok("FIREBASE_ID_TOKEN identifica una cuenta en /api/yo/")
+
+    for recurso, campos in RECURSOS.items():
+        codigo, _, texto = pedir(f"{base}/api/{recurso}/", "POST", {}, token=token)
+        datos = como_json(texto)
+        titulo = f"POST /api/{recurso}/ vacío y autenticado devuelve 400 por campo"
+        if codigo == 400 and isinstance(datos, dict) and all(datos.get(campo) for campo in campos):
+            ok(titulo, ", ".join(sorted(campos)))
+        else:
+            falla(titulo, f"Respondió {codigo}. Campos esperados: {', '.join(sorted(campos))}.")
 
 
 def main():
@@ -81,6 +135,12 @@ def main():
     base = args.url.rstrip("/")
     if base.endswith("/api"):
         base = base[:-4]
+    partes = urlsplit(base)
+    if partes.scheme not in {"http", "https"} or not partes.hostname:
+        ap.error("Indica una URL HTTP o HTTPS de la API.")
+    token = os.environ.get("FIREBASE_ID_TOKEN", "").strip()
+    if token and partes.scheme == "http" and partes.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        ap.error("Usa HTTPS para enviar FIREBASE_ID_TOKEN a una API remota.")
 
     print(f"\nVerificando {base}\n")
 
@@ -97,14 +157,16 @@ def main():
     # 2. Raíz del router
     _, _, texto = pedir(f"{base}/api/")
     raiz = como_json(texto)
-    recursos = {}
-    if isinstance(raiz, dict):
-        recursos = {k: v for k, v in raiz.items() if isinstance(v, str) and v.startswith("http")}
-    if len(recursos) >= 3:
-        ok("La raíz lista al menos 3 recursos", ", ".join(recursos))
+    recursos = {
+        nombre for nombre, url in (raiz.items() if isinstance(raiz, dict) else ())
+        if isinstance(url, str) and urlsplit(url).path == f"/api/{nombre}/"
+    }
+    faltantes = RECURSOS.keys() - recursos
+    if not faltantes:
+        ok("La raíz lista eventos, asistentes e inscripciones")
     else:
-        falla("La raíz lista al menos 3 recursos",
-              f"Encontré {len(recursos)}. ¿Usas DefaultRouter y registraste los tres ViewSets?")
+        falla("La raíz lista eventos, asistentes e inscripciones",
+              f"Faltan recursos: {', '.join(sorted(faltantes))}.")
 
     # 3. DEBUG apagado
     codigo, _, texto = pedir(f"{base}/esta-ruta-no-existe-xyz/")
@@ -131,72 +193,61 @@ def main():
         falla("La documentación Swagger carga en /api/docs/", f"Respondió {codigo}.")
 
     # 6. Listas paginadas
-    sin_paginar = []
-    for nombre, url in recursos.items():
-        codigo, _, texto = pedir(url)
+    paginas = {}
+    for nombre in RECURSOS:
+        codigo, _, texto = pedir(f"{base}/api/{nombre}/")
         datos = como_json(texto)
-        if not (codigo == 200 and isinstance(datos, dict) and {"count", "next", "previous", "results"} <= set(datos)):
-            sin_paginar.append(nombre)
-    if recursos and not sin_paginar:
+        if codigo == 200 and es_pagina(datos):
+            paginas[nombre] = datos
+    sin_paginar = RECURSOS.keys() - paginas.keys()
+    if not sin_paginar:
         ok("Todas las listas vienen paginadas", "count, next, previous y results")
-    elif recursos:
+    else:
         falla("Todas las listas vienen paginadas",
-              f"Sin paginar o con error: {', '.join(sin_paginar)}. Configura DEFAULT_PAGINATION_CLASS y PAGE_SIZE.")
-
-    # Clasificar rutas del esquema
-    api_rutas = [r for r in rutas if r.startswith("/api/") and not r.startswith(("/api/schema", "/api/docs"))]
-    patron_lista = re.compile(r"^/api/[^/{}]+/$")
-    patron_detalle = re.compile(r"^/api/[^/{}]+/\{[^}]+\}/$")
-    acciones = [r for r in api_rutas if not patron_lista.match(r) and not patron_detalle.match(r)]
-    acciones_detalle = [r for r in acciones if "{" in r]
+              f"Sin paginar o con error: {', '.join(sorted(sin_paginar))}.")
 
     # 7. Filtros, búsqueda y orden
-    mejor = None
-    for r in api_rutas:
-        if not patron_lista.match(r):
-            continue
-        get = rutas[r].get("get", {})
-        nombres = {p.get("name") for p in get.get("parameters", []) if p.get("in") == "query"}
-        otros = nombres - {"page", "page_size", "limit", "offset", "search", "ordering", "format"}
-        if "search" in nombres and "ordering" in nombres and otros:
-            mejor = (r, sorted(otros))
-            break
-    if mejor:
-        ok("Un recurso tiene filtros, búsqueda y orden", f"{mejor[0]} · filtros: {', '.join(mejor[1])}")
+    parametros = rutas.get("/api/eventos/", {}).get("get", {}).get("parameters", [])
+    nombres = {p.get("name") for p in parametros if p.get("in") == "query"}
+    filtros = {"search", "ordering", "lugar"} - nombres
+    if not filtros:
+        ok("El listado de eventos declara filtro, búsqueda y orden", "lugar, search y ordering")
     else:
-        falla("Un recurso tiene filtros, búsqueda y orden",
-              "Ningún listado declara a la vez ?search=, ?ordering= y al menos un filtro.")
+        falla("El listado de eventos declara filtro, búsqueda y orden",
+              f"Faltan parámetros de consulta: {', '.join(sorted(filtros))}.")
 
     # 8. Acciones propias
-    if len(acciones) >= 2 and acciones_detalle:
-        ok("Hay al menos dos @action y una es de detalle", ", ".join(acciones))
-    else:
-        falla("Hay al menos dos @action y una es de detalle",
-              f"Encontré: {', '.join(acciones) or 'ninguna'}.")
+    acciones = (
+        ("get", "inscritos", r"/api/eventos/\{[^/{}]+\}/inscritos/"),
+        ("post", "marcar-asistencia", r"/api/inscripciones/\{[^/{}]+\}/marcar-asistencia/"),
+    )
+    for metodo, nombre, patron in acciones:
+        titulo = f"OpenAPI declara {metodo.upper()} {nombre} como acción de detalle"
+        if any(re.fullmatch(patron, ruta) and metodo in operaciones for ruta, operaciones in rutas.items()):
+            ok(titulo)
+        else:
+            falla(titulo)
 
-    # 9. Validación: un POST vacío debe responder 400 con errores por campo
-    con_post = [r for r in api_rutas if patron_lista.match(r) and "post" in rutas[r]]
-    respuestas_400 = 0
-    for r in con_post:
-        codigo, _, texto = pedir(f"{base}{r}", "POST", {})
-        datos = como_json(texto)
-        if codigo == 400 and isinstance(datos, dict) and any(isinstance(v, list) for v in datos.values()):
-            respuestas_400 += 1
-    if con_post and respuestas_400 == len(con_post):
-        ok("Un POST vacío responde 400 con errores por campo", f"{respuestas_400} recursos")
-    elif con_post:
-        falla("Un POST vacío responde 400 con errores por campo",
-              f"Solo {respuestas_400} de {len(con_post)} recursos. Revisa los campos obligatorios.")
+    eventos = paginas.get("eventos", {}).get("results", [])
+    if eventos and isinstance(eventos[0], dict) and isinstance(eventos[0].get("id"), int):
+        ruta = f"/api/eventos/{eventos[0]['id']}/inscritos/"
+        codigo, _, texto = pedir(f"{base}{ruta}")
+        if codigo == 200 and es_pagina(como_json(texto)):
+            ok("GET inscritos es público y paginado", ruta)
+        else:
+            falla("GET inscritos es público y paginado", f"{ruta} respondió {codigo}.")
     else:
-        falla("Un POST vacío responde 400 con errores por campo", "Ningún listado acepta POST.")
+        aviso("GET inscritos omitido. Se necesita un evento visible en el listado público.")
+
+    # 9. Comprobar el permiso y la validación por separado.
+    comprobar_post(base, token)
 
     # 10. Enlaces con https
-    if recursos:
-        _, _, texto = pedir(next(iter(recursos.values())))
-        datos = como_json(texto) or {}
-        siguiente = datos.get("next") if isinstance(datos, dict) else None
-        if siguiente and not siguiente.startswith("https://") and base.startswith("https://"):
-            aviso("Los enlaces de paginación salen con http://. Revisa SECURE_PROXY_SSL_HEADER en settings.py.")
+    if partes.scheme == "https":
+        for nombre, datos in paginas.items():
+            siguiente = datos["next"]
+            if isinstance(siguiente, str) and siguiente.startswith("http://"):
+                aviso(f"Paginación de {nombre} con HTTP. Revisa SECURE_PROXY_SSL_HEADER en settings.py.")
 
     # 11. Repositorio
     if args.repo:
@@ -205,18 +256,18 @@ def main():
     return resumen()
 
 
-EVIDENCIAS = ["01", "02", "03", "04", "05", "06", "07"]
-
-
 def revisar_repo(repo):
     print()
     carpeta = repo / "evidencias"
-    imagenes = [p.name for p in carpeta.glob("*") if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
-    faltan = [n for n in EVIDENCIAS if not any(img.startswith(n) for img in imagenes)]
+    imagenes = {
+        p.stem for p in carpeta.glob("*")
+        if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+    }
+    faltan = [nombre for nombre in EVIDENCIAS if nombre not in imagenes]
     if not faltan:
-        ok("La carpeta evidencias/ tiene las 7 capturas", f"{len(imagenes)} imágenes")
+        ok("La carpeta evidencias/ tiene las tres capturas de permisos")
     else:
-        falla("La carpeta evidencias/ tiene las 7 capturas", f"Faltan las que empiezan por: {', '.join(faltan)}")
+        falla("La carpeta evidencias/ tiene las tres capturas de permisos", f"Faltan: {', '.join(faltan)}.")
 
     col = repo / "colecciones"
     bruno = list(col.rglob("*.bru"))
