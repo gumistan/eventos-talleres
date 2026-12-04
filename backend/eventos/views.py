@@ -3,10 +3,9 @@ from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import ProtectedError
-from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 
 from .authentication import FirebaseAuthentication
@@ -55,22 +54,16 @@ class EventoViewSet(RegistroViewSet):
     def inscritos(self, request, pk=None):
         evento = self.get_object()
 
-        if not request.user.is_authenticated:
-            raise PermissionDenied(
-                "Debes iniciar sesión para consultar los inscritos."
-            )
-
-        if evento.creado_por_id != request.user.pk:
-            raise PermissionDenied(
-                "Solo el creador del evento puede consultar sus inscritos."
-            )
-
         inscripciones = evento.inscripciones.select_related(
             "asistente"
         ).order_by("asistente__nombre", "pk")
 
         pagina = self.paginate_queryset(inscripciones)
-        serializer = InscritoSerializer(pagina, many=True)
+        serializer = InscritoSerializer(
+            pagina,
+            many=True,
+            context=self.get_serializer_context(),
+        )
 
         return self.get_paginated_response(serializer.data)
 
@@ -181,18 +174,7 @@ class InscripcionViewSet(RegistroViewSet):
         url_path="marcar-asistencia",
     )
     def marcar_asistencia(self, request, pk=None):
-        inscripcion = get_object_or_404(
-            self.get_queryset(),
-            pk=pk,
-        )
-
-        if (
-            inscripcion.evento.creado_por_id
-            != request.user.pk
-        ):
-            raise PermissionDenied(
-                "Solo el creador del evento puede marcar la asistencia."
-            )
+        inscripcion = self.get_object()
 
         if inscripcion.asistio:
             return Response(

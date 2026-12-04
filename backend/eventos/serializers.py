@@ -76,6 +76,7 @@ class InscritoSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    es_creador = serializers.SerializerMethodField()
 
     class Meta:
         model = Inscripcion
@@ -88,8 +89,15 @@ class InscritoSerializer(serializers.ModelSerializer):
             "inscripcion_id",
             "asistio",
             "inscripcion_creado_por",
+            "es_creador",
         ]
         read_only_fields = ["asistio"]
+
+    def get_es_creador(self, obj) -> bool:
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return False
+        return obj.creado_por_id == request.user.pk
 
 
 class InscripcionSerializer(serializers.ModelSerializer):
