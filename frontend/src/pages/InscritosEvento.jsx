@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
 
@@ -11,6 +11,7 @@ function InscritosEvento() {
 }
 
 function ListadoInscritos({ id }) {
+  const { search } = useLocation();
   const { usuario, cargando: cargandoSesion } = useAuth();
   const [pagina, setPagina] = useState(1);
   const [reintento, setReintento] = useState(0);
@@ -105,7 +106,8 @@ function ListadoInscritos({ id }) {
 
   async function marcarAsistencia(inscrito) {
     const inscripcionId = inscrito.inscripcion_id;
-    if (!puedeMarcar || inscrito.es_creador !== true || actualizando !== null) return;
+    if (!puedeMarcar || inscrito.es_creador !== true || actualizando !== null ||
+        inscrito.asistio || asistenciasConfirmadas.has(inscripcionId)) return;
 
     setActualizando(inscripcionId);
     setErrorAccion(null);
@@ -137,129 +139,86 @@ function ListadoInscritos({ id }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex justify-between items-center gap-4">
+    <main className="contenedor-maqueta">
+      <section className="panel-maqueta" aria-labelledby="titulo-inscritos">
+        <div className="encabezado-panel">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">
-              Personas inscritas
-            </h1>
-            {detalle?.evento && (
-              <p className="text-gray-500 mt-1">{detalle.evento.nombre}</p>
-            )}
+            <h1 id="titulo-inscritos" className="titulo-maqueta">Personas inscritas</h1>
+            {detalle?.evento && <p className="subtitulo-maqueta">{detalle.evento.nombre}</p>}
           </div>
-
-          <Link
-            to="/eventos"
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-          >
+          <Link to={{ pathname: "/eventos", search }} className="boton-maqueta boton-principal">
             Volver a eventos
           </Link>
         </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        {cargando && (
-          <div role="status" className="bg-white rounded-xl shadow p-4 mb-6 text-center">
-            Cargando personas inscritas de la página {pagina}…
-          </div>
-        )}
+        {cargando && <p className="estado-eventos" role="status">Cargando personas inscritas de la página {pagina}…</p>}
 
         {errorCarga && (
-          <div className="bg-red-100 text-red-700 p-5 rounded-xl mb-6">
+          <div className="aviso-error">
             <p role="alert">{errorCarga}</p>
-            <button
-              type="button"
-              onClick={() => cambiarPagina(pagina)}
-              className="mt-2 font-medium underline"
-            >
+            <button type="button" className="boton-maqueta mt-2" onClick={() => cambiarPagina(pagina)}>
               Reintentar
             </button>
           </div>
         )}
 
-        {error && (
-          <div role="alert" className="bg-red-100 text-red-700 p-5 rounded-xl mb-6">
-            {error}
-          </div>
+        {error && <p className="aviso-error" role="alert">{error}</p>}
+
+        {datos && (
+          <h2 id="lista-inscritos" className="titulo-tabla">Lista de inscritos ({datos.count})</h2>
         )}
 
-        {datos && datos.count === 0 && (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            <h2 className="text-xl font-semibold text-gray-800">
-              Lista de inscritos ({datos.count})
-            </h2>
-            <p className="text-gray-600 mt-2">
-              Todavía no hay personas inscritas.
-            </p>
-          </div>
+        {datos?.count === 0 && (
+          <p className="subtitulo-maqueta" role="status">Todavía no hay personas inscritas.</p>
         )}
 
-        {datos && datos.count > 0 && (
-          <div className="bg-white rounded-xl shadow overflow-hidden">
-            <div className="p-6 border-b">
-              <h2 className="text-lg font-semibold text-gray-800">
-                Lista de inscritos ({datos.count})
-              </h2>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="bg-gray-50 text-gray-600 text-sm">
+        {datos?.count > 0 && (
+          <>
+            <div className="desplazamiento-tabla" tabIndex={0} role="region" aria-labelledby="lista-inscritos">
+              <table className="tabla-inscritos" aria-labelledby="lista-inscritos">
+                <thead>
                   <tr>
-                    <th className="px-6 py-4">Nombre</th>
-                    <th className="px-6 py-4">Correo</th>
-                    <th className="px-6 py-4">Programa</th>
-                    <th className="px-6 py-4">Asistencia</th>
-                    {mostrarAcciones && <th className="px-6 py-4">Acción</th>}
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Correo</th>
+                    <th scope="col">Programa</th>
+                    <th scope="col">Asistencia</th>
+                    {mostrarAcciones && <th scope="col">Acción</th>}
                   </tr>
                 </thead>
-
-                <tbody className="divide-y">
+                <tbody>
                   {inscritos.map((inscrito) => {
-                    const asistio =
-                      inscrito.asistio || asistenciasConfirmadas.has(inscrito.inscripcion_id);
-
+                    const asistio = inscrito.asistio || asistenciasConfirmadas.has(inscrito.inscripcion_id);
                     return (
                       <tr key={inscrito.inscripcion_id}>
-                        <td className="px-6 py-4">
-                          {inscrito.nombre || "No disponible"}
+                        <td>
+                          <span className="nombre-inscrito">
+                            {inscrito.nombre && (
+                              <span className="avatar-maqueta" aria-hidden="true">
+                                {inscrito.nombre.trim().split(/\s+/).slice(0, 2)
+                                  .map((palabra) => Array.from(palabra)[0]).join("").toLocaleUpperCase("es")}
+                              </span>
+                            )}
+                            {inscrito.nombre || "No disponible"}
+                          </span>
                         </td>
-
-                        <td className="px-6 py-4">
-                          {inscrito.correo || "No disponible"}
+                        <td>{inscrito.correo || "No disponible"}</td>
+                        <td>{inscrito.programa || "No disponible"}</td>
+                        <td>
+                          <span className="estado-asistencia" data-asistio={asistio}>
+                            {asistio ? "Registrada" : "Pendiente"}
+                          </span>
                         </td>
-
-                        <td className="px-6 py-4">
-                          {inscrito.programa || "No disponible"}
-                        </td>
-
-                        <td className="px-6 py-4">
-                          {asistio ? (
-                            <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">
-                              Registrada
-                            </span>
-                          ) : (
-                            <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-sm">
-                              Pendiente
-                            </span>
-                          )}
-                        </td>
-
                         {mostrarAcciones && (
-                          <td className="px-6 py-4">
+                          <td>
                             {inscrito.es_creador === true && (
                               <button
                                 type="button"
                                 onClick={() => marcarAsistencia(inscrito)}
                                 disabled={asistio || actualizando !== null}
-                                className="bg-blue-600 text-white px-3 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                                className={`boton-maqueta${asistio ? "" : " boton-principal"}`}
                               >
-                                {asistio
-                                  ? "Ya asistió"
-                                  : actualizando === inscrito.inscripcion_id
-                                    ? "Guardando..."
-                                    : "Marcar asistencia"}
+                                {asistio ? "Ya asistió" : actualizando === inscrito.inscripcion_id
+                                  ? "Guardando…" : "Marcar asistencia"}
                               </button>
                             )}
                           </td>
@@ -271,32 +230,31 @@ function ListadoInscritos({ id }) {
               </table>
             </div>
 
-            <nav
-              aria-label="Páginas de inscritos"
-              className="flex flex-wrap items-center justify-end gap-4 border-t px-6 py-4"
-            >
-              <button
-                type="button"
-                disabled={cargando || !datos.previous}
-                onClick={() => cambiarPagina(consulta.pagina - 1)}
-                className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Anterior
-              </button>
-              <span>Página {consulta.pagina}</span>
-              <button
-                type="button"
-                disabled={cargando || !datos.next}
-                onClick={() => cambiarPagina(consulta.pagina + 1)}
-                className="rounded-lg border px-3 py-2 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Siguiente
-              </button>
+            <nav aria-label="Páginas de inscritos" className="paginacion-eventos paginacion-inscritos">
+              <div className="acciones-evento">
+                <button
+                  type="button"
+                  disabled={cargando || !datos.previous}
+                  onClick={() => cambiarPagina(consulta.pagina - 1)}
+                  className="boton-maqueta"
+                >
+                  Anterior
+                </button>
+                <span>Página {consulta.pagina}</span>
+                <button
+                  type="button"
+                  disabled={cargando || !datos.next}
+                  onClick={() => cambiarPagina(consulta.pagina + 1)}
+                  className="boton-maqueta"
+                >
+                  Siguiente
+                </button>
+              </div>
             </nav>
-          </div>
+          </>
         )}
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 

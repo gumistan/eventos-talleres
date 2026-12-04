@@ -1,140 +1,166 @@
 
-import { useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { BarraOcupacion } from "../components/ListaEventos";
+import InscripcionEvento from "../components/InscripcionEvento";
 import { apiFetch } from "../services/api";
 
-function DetalleEvento() {
+const formatoFecha = new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeStyle: "short" });
+const erroresEliminar = {
+  401: "Inicia sesión para eliminar este evento.",
+  403: "No tienes permiso para eliminar este evento.",
+  409: "No se puede eliminar este evento porque ya tiene inscripciones.",
+};
+
+export default function DetalleEvento() {
   const { id } = useParams();
   const { search } = useLocation();
+  const navigate = useNavigate();
+  const { usuario, cargando: cargandoSesion } = useAuth();
+  const ruta = `/api/eventos/${id}/`;
+  const lista = { pathname: "/eventos", search };
+  const [resultado, setResultado] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const [inscripcionConfirmada, setInscripcionConfirmada] = useState(null);
+  const [eliminacion, setEliminacion] = useState(null);
+  const borrado = useRef(null);
 
-  const [evento, setEvento] = useState(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
+  const consulta = resultado?.id === id && resultado.usuario === usuario && resultado.revision === revision
+    ? resultado
+    : null;
+  const evento = consulta?.evento;
+  const puedeEditar = !cargandoSesion && Boolean(usuario) && evento?.es_creador === true;
+  const estadoBorrado = eliminacion?.id === id && eliminacion.usuario === usuario ? eliminacion : null;
 
   useEffect(() => {
-    let activo = true;
+    const control = new AbortController();
+    const solicitud = { id, usuario, revision };
 
-    async function cargarEvento() {
+    async function cargarDetalle() {
       try {
-        setCargando(true);
-        setError("");
-
-        const resultado = await apiFetch(
-          `/api/eventos/${id}/`,
-          { public: true }
-        );
-
-        if (activo) {
-          setEvento(resultado);
+        let datos;
+        try {
+          datos = await apiFetch(ruta, { public: !usuario, signal: control.signal });
+        } catch (err) {
+          if (control.signal.aborted || !usuario || ![401, 403].includes(err.status)) throw err;
+          datos = await apiFetch(ruta, { public: true, signal: control.signal });
         }
+        if (!control.signal.aborted) setResultado({ ...solicitud, evento: datos });
       } catch (err) {
-        if (activo) {
-          setError(
-            err.status === 404
-              ? "El evento que buscas no existe."
-              : err.message || "No se pudo cargar el evento."
-          );
-        }
-      } finally {
-        if (activo) {
-          setCargando(false);
+        if (!control.signal.aborted) {
+          const error = err.status === 404
+            ? "El evento que buscas no existe."
+            : err.message || "No se pudo cargar el evento.";
+          setResultado({ ...solicitud, error });
         }
       }
     }
 
-    cargarEvento();
+    cargarDetalle();
+    return () => control.abort();
+  }, [id, ruta, usuario, revision]);
 
-    return () => {
-      activo = false;
-    };
-  }, [id]);
+  useEffect(() => () => {
+    borrado.current?.abort();
+    borrado.current = null;
+  }, [id, usuario]);
 
-  function formatearFecha(fecha) {
-    return new Date(fecha).toLocaleString("es-CO", {
-      dateStyle: "long",
-      timeStyle: "short",
-    });
+  async function eliminarEvento() {
+    if (!puedeEditar || borrado.current) return;
+    if (!window.confirm("¿Estás seguro de que deseas eliminar este evento? Esta acción no se puede deshacer.")) return;
+
+    const control = new AbortController();
+    borrado.current = control;
+    setEliminacion({ id, usuario, enviando: true });
+
+    try {
+      await apiFetch(ruta, { method: "DELETE", signal: control.signal });
+      if (!control.signal.aborted) navigate(lista);
+    } catch (err) {
+      if (!control.signal.aborted) {
+        const error = err.data?.detail || erroresEliminar[err.status] || err.message || "No se pudo eliminar el evento.";
+        setEliminacion({ id, usuario, error });
+      }
+    } finally {
+      if (borrado.current === control) borrado.current = null;
+    }
+  }
+
+  function confirmarInscripcion() {
+    setInscripcionConfirmada({ id, usuario });
+    setRevision((valor) => valor + 1);
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6">
-      <div className="max-w-3xl mx-auto">
-        <Link
-          to={{ pathname: "/eventos", search }}
-          className="inline-block mb-6 text-blue-600 font-medium hover:underline"
-        >
-          Volver a eventos
-        </Link>
-
-        {cargando && (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            <p className="text-gray-600">Cargando evento...</p>
+    <main className="contenedor-maqueta">
+      <article className="panel-maqueta" aria-labelledby={evento ? "titulo-detalle" : undefined}>
+        <Link to={lista} className="enlace-volver">Volver a eventos</Link>
+        {!consulta ? (
+          <p role="status">Cargando evento…</p>
+        ) : consulta.error ? (
+          <div className="estado-eventos">
+            <p className="texto-error" role="alert">{consulta.error}</p>
+            <button type="button" className="boton-maqueta" onClick={() => setRevision((valor) => valor + 1)}>
+              Reintentar
+            </button>
           </div>
-        )}
-
-        {!cargando && error && (
-          <div className="bg-red-100 text-red-700 rounded-xl p-6">
-            {error}
-          </div>
-        )}
-
-        {!cargando && evento && (
-          <article className="bg-white rounded-xl shadow-md p-8">
-            <h1 className="text-3xl font-bold text-gray-800 mb-6">
-              {evento.nombre}
-            </h1>
-
-            <div className="space-y-5">
-              <div>
-                <h2 className="font-semibold text-gray-700">
-                  Descripción
-                </h2>
-                <p className="text-gray-600 mt-1 whitespace-pre-line">
-                  {evento.descripcion || "Sin descripción disponible."}
-                </p>
-              </div>
-
-              <div>
-                <h2 className="font-semibold text-gray-700">
-                  Fecha y hora
-                </h2>
-                <p className="text-gray-600 mt-1">
-                  {formatearFecha(evento.fecha)}
-                </p>
-              </div>
-
-              <div>
-                <h2 className="font-semibold text-gray-700">
-                  Lugar
-                </h2>
-                <p className="text-gray-600 mt-1">
-                  {evento.lugar || "No especificado"}
-                </p>
-              </div>
-
-              <div>
-                <h2 className="font-semibold text-gray-700">
-                  Cupos disponibles
-                </h2>
-                <p className="text-gray-600 mt-1">
-                  {evento.cupos_disponibles} de {evento.cupo}
-                </p>
-              </div>
-
-              <div className="border-t pt-5">
-                <h2 className="font-semibold text-gray-700">
-                  Creado por
-                </h2>
-                <p className="text-gray-600 mt-1">
-                  {evento.creado_por_nombre || "No especificado"}
-                </p>
-              </div>
+        ) : (
+          <div className="detalle-columnas">
+            <div>
+              <h1 id="titulo-detalle" className="titulo-detalle">{evento.nombre}</h1>
+              <dl className="datos-detalle">
+                <div>
+                  <dt>Descripción</dt>
+                  <dd>{evento.descripcion || "Sin descripción disponible."}</dd>
+                </div>
+                <div>
+                  <dt>Fecha y hora</dt>
+                  <dd><time dateTime={evento.fecha}>{formatoFecha.format(new Date(evento.fecha))}</time></dd>
+                </div>
+                <div>
+                  <dt>Lugar</dt>
+                  <dd>{evento.lugar || "No especificado"}</dd>
+                </div>
+              </dl>
+              <p className="autor-detalle">
+                Creado por <strong>{evento.creado_por_nombre || "No especificado"}</strong>
+              </p>
             </div>
-          </article>
+
+            <aside className="detalle-cupos" aria-labelledby="detalle-disponibilidad">
+              <div>
+                <p className="detalle-total-cupos">{evento.cupos_disponibles} de {evento.cupo}</p>
+                <h2 id="detalle-disponibilidad">Cupos disponibles</h2>
+              </div>
+              <BarraOcupacion evento={evento} />
+              <InscripcionEvento evento={evento} alCompletar={confirmarInscripcion} />
+              <Link to={{ pathname: `/eventos/${id}/inscritos`, search }} className="boton-maqueta">
+                Ver inscritos
+              </Link>
+              {puedeEditar && (
+                <div className="acciones-evento">
+                  <Link to={{ pathname: `/eventos/${id}/editar`, search }} className="boton-maqueta">Editar</Link>
+                  <button
+                    type="button"
+                    className="boton-maqueta boton-peligro"
+                    disabled={estadoBorrado?.enviando}
+                    onClick={eliminarEvento}
+                  >
+                    {estadoBorrado?.enviando ? "Eliminando…" : "Eliminar evento"}
+                  </button>
+                </div>
+              )}
+              {estadoBorrado?.error && (
+                <p className="aviso-error" role="alert">{estadoBorrado.error}</p>
+              )}
+            </aside>
+          </div>
         )}
-      </div>
-    </div>
+        {inscripcionConfirmada?.id === id && inscripcionConfirmada.usuario === usuario && (
+          <p className="estado-eventos texto-exito" role="status">Tu inscripción se realizó correctamente.</p>
+        )}
+      </article>
+    </main>
   );
 }
-
-export default DetalleEvento;

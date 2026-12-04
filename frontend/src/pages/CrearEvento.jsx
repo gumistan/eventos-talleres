@@ -1,10 +1,12 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "../services/api";
 
 function CrearEvento() {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  const lista = { pathname: "/eventos", search };
 
   const [formulario, setFormulario] = useState({
     nombre: "",
@@ -65,7 +67,7 @@ function CrearEvento() {
         }),
       });
 
-      navigate("/eventos");
+      navigate(lista);
     } catch (err) {
       const datos = err.data;
 
@@ -120,7 +122,7 @@ function CrearEvento() {
           </h1>
 
           <Link
-            to="/eventos"
+            to={lista}
             className="text-blue-600 hover:text-blue-800"
           >
             Volver a eventos
