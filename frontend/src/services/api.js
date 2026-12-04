@@ -4,26 +4,28 @@ import { auth } from "./firebase";
 const API_URL = import.meta.env.VITE_API_URL;
 
 export async function apiFetch(endpoint, options = {}) {
+  const { public: esPublica = false, ...fetchOptions } = options;
+
   const usuario = auth.currentUser;
 
-  const token = usuario
+  const token = !esPublica && usuario
     ? await usuario.getIdToken()
     : null;
 
   const headers = {
-    ...options.headers,
+    ...fetchOptions.headers,
   };
 
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  if (!(options.body instanceof FormData) && options.body) {
+  if (!(fetchOptions.body instanceof FormData) && fetchOptions.body) {
     headers["Content-Type"] = "application/json";
   }
 
   const respuesta = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
+    ...fetchOptions,
     headers,
   });
 
@@ -46,4 +48,3 @@ export async function apiFetch(endpoint, options = {}) {
 
   return contenido;
 }
-

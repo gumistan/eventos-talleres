@@ -83,7 +83,8 @@ function Inicio() {
         }
 
         const respuesta = await apiFetch(
-          `/api/eventos/?${parametros.toString()}`
+          `/api/eventos/?${parametros.toString()}`,
+          { public: true }
         );
 
         if (!activo) return;
@@ -139,6 +140,11 @@ function Inicio() {
   }
 
   async function abrirInscripcion(evento) {
+    if (!usuario) {
+      navigate("/login");
+      return;
+    }
+
     setEventoSeleccionado(evento);
     setMensaje("");
     setTipoMensaje("");
@@ -251,40 +257,59 @@ function Inicio() {
             </h1>
 
             <p className="text-gray-500 mt-1">
-              Bienvenido, {usuario?.displayName || usuario?.email}
+              {usuario
+                ? `Bienvenido, ${usuario.displayName || usuario.email}`
+                : "Explora los próximos eventos de la UFPS"}
             </p>
           </div>
 
           <div className="flex items-center gap-4 flex-wrap justify-center">
-            <Link to="/perfil" className="text-blue-600 font-medium hover:underline">
-              Mi perfil
-            </Link>
+            {usuario ? (
+              <>
+                <Link
+                  to="/perfil"
+                  className="text-blue-600 font-medium hover:underline"
+                >
+                  Mi perfil
+                </Link>
 
-            <Link to="/mis-inscripciones" className="text-blue-600 font-medium hover:underline">
-              Mis inscripciones
-            </Link>
+                <Link
+                  to="/mis-inscripciones"
+                  className="text-blue-600 font-medium hover:underline"
+                >
+                  Mis inscripciones
+                </Link>
 
-            <Link
-              to="/crear-evento"
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
-            >
-              Crear evento
-            </Link>
+                <Link
+                  to="/crear-evento"
+                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
+                >
+                  Crear evento
+                </Link>
 
-            {usuario?.photoURL && (
-              <img
-                src={usuario.photoURL}
-                alt="Foto de perfil"
-                className="w-11 h-11 rounded-full"
-              />
+                {usuario.photoURL && (
+                  <img
+                    src={usuario.photoURL}
+                    alt="Foto de perfil"
+                    className="w-11 h-11 rounded-full"
+                  />
+                )}
+
+                <button
+                  onClick={cerrarSesion}
+                  className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                >
+                  Cerrar sesión
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 font-medium"
+              >
+                Iniciar sesión
+              </Link>
             )}
-
-            <button
-              onClick={cerrarSesion}
-              className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
-            >
-              Cerrar sesión
-            </button>
           </div>
         </div>
       </header>
@@ -329,11 +354,13 @@ function Inicio() {
         </div>
 
         {mensaje && !eventoSeleccionado && (
-          <div className={`mb-6 p-4 rounded-lg ${
-            tipoMensaje === "error"
-              ? "bg-red-100 text-red-700"
-              : "bg-green-100 text-green-700"
-          }`}>
+          <div
+            className={`mb-6 p-4 rounded-lg ${
+              tipoMensaje === "error"
+                ? "bg-red-100 text-red-700"
+                : "bg-green-100 text-green-700"
+            }`}
+          >
             {mensaje}
           </div>
         )}
@@ -405,17 +432,21 @@ function Inicio() {
                       Ver detalles
                     </button>
 
-                    {evento.es_creador && (
+                    {usuario && evento.es_creador && (
                       <>
                         <button
-                          onClick={() => navigate(`/eventos/${evento.id}/editar`)}
+                          onClick={() =>
+                            navigate(`/eventos/${evento.id}/editar`)
+                          }
                           className="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600"
                         >
                           Editar evento
                         </button>
 
                         <button
-                          onClick={() => navigate(`/eventos/${evento.id}/inscritos`)}
+                          onClick={() =>
+                            navigate(`/eventos/${evento.id}/inscritos`)
+                          }
                           className="w-full bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
                         >
                           Ver inscritos
@@ -510,7 +541,8 @@ function Inicio() {
               <div>
                 <h3 className="font-semibold text-gray-700">Cupos</h3>
                 <p className="text-gray-600 mt-1">
-                  {eventoDetalles.cupos_disponibles} disponibles de {eventoDetalles.cupo}
+                  {eventoDetalles.cupos_disponibles} disponibles de{" "}
+                  {eventoDetalles.cupo}
                 </p>
               </div>
 
@@ -568,7 +600,8 @@ function Inicio() {
               </p>
             ) : asistenteExistente ? (
               <div className="mt-5 bg-blue-50 text-blue-800 p-4 rounded-lg">
-                Ya tienes un registro como asistente. Utilizaremos tus datos existentes.
+                Ya tienes un registro como asistente. Utilizaremos tus datos
+                existentes.
               </div>
             ) : (
               <div className="mt-5">
@@ -587,11 +620,13 @@ function Inicio() {
             )}
 
             {mensaje && (
-              <div className={`mt-4 p-3 rounded-lg text-sm ${
-                tipoMensaje === "error"
-                  ? "bg-red-100 text-red-700"
-                  : "bg-green-100 text-green-700"
-              }`}>
+              <div
+                className={`mt-4 p-3 rounded-lg text-sm ${
+                  tipoMensaje === "error"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-green-100 text-green-700"
+                }`}
+              >
                 {mensaje}
               </div>
             )}
@@ -633,14 +668,7 @@ function App() {
 
           <Route path="/login" element={<Login />} />
 
-          <Route
-            path="/eventos"
-            element={
-              <RutaProtegida>
-                <Inicio />
-              </RutaProtegida>
-            }
-          />
+          <Route path="/eventos" element={<Inicio />} />
 
           <Route
             path="/perfil"
