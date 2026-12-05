@@ -141,7 +141,7 @@ export default function DetalleEvento() {
                 <h2 id="detalle-disponibilidad">Cupos disponibles</h2>
               </div>
               <BarraOcupacion evento={evento} />
-              <InscripcionEvento evento={evento} alCompletar={confirmarInscripcion} />
+              <InscripcionEvento evento={evento} alCompletar={confirmarInscripcion} mostrarEstadoCerrado />
               <Link to={{ pathname: `/eventos/${id}/inscritos`, search }} className="boton-maqueta">
                 Ver inscritos
               </Link>

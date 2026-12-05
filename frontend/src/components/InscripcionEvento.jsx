@@ -2,20 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
-
-async function buscarAsistente(correo, signal) {
-  let ruta = "/api/asistentes/";
-  while (ruta) {
-    const pagina = await apiFetch(ruta, { signal });
-    const asistente = pagina.results.find(
-      (persona) => persona.correo?.toLowerCase() === correo.toLowerCase()
-    );
-    if (asistente || !pagina.next) return asistente ?? null;
-    const siguiente = new URL(pagina.next, window.location.origin);
-    ruta = siguiente.pathname + siguiente.search;
-  }
-  return null;
-}
+import { buscarAsistente } from "../services/asistentes";
+import { esFalloDeRed } from "../services/mensajes";
 
 async function yaTieneInscripcion(evento, asistente, signal) {
   const pagina = await apiFetch(
@@ -25,7 +13,7 @@ async function yaTieneInscripcion(evento, asistente, signal) {
   return pagina.count > 0;
 }
 
-export default function InscripcionEvento({ evento, alCompletar }) {
+export default function InscripcionEvento({ evento, alCompletar, mostrarEstadoCerrado = false }) {
   const { usuario, cargando } = useAuth();
   const ubicacion = useLocation();
   const navigate = useNavigate();
@@ -34,6 +22,9 @@ export default function InscripcionEvento({ evento, alCompletar }) {
   const [reloj, setReloj] = useState(Date.now);
   const fechaEvento = Date.parse(evento.fecha);
   const inscripcionDisponible = evento.cupos_disponibles > 0 && fechaEvento > reloj;
+  const motivoCierre = fechaEvento <= reloj
+    ? "Este evento ya finalizó. Las inscripciones están cerradas."
+    : evento.cupos_disponibles <= 0 ? "Se agotaron los cupos de este evento." : "";
 
   function abrir() {
     const ahora = Date.now();
@@ -61,6 +52,7 @@ export default function InscripcionEvento({ evento, alCompletar }) {
           Inscribirme
         </button>
       )}
+      {mostrarEstadoCerrado && motivoCierre && <p className="aviso-info">{motivoCierre}</p>}
       {usuario && usuarioEnModal === usuario && (
         <FormularioInscripcion
           evento={evento}
@@ -112,7 +104,11 @@ function FormularioInscripcion({ evento, usuario, disparador, alCerrar, alComple
         if (!control.signal.aborted) setConsulta({ asistente, inscrito });
       } catch (err) {
         if (!control.signal.aborted) {
-          setConsulta({ error: err.data?.detail || "No se pudo consultar tu registro. Inténtalo de nuevo." });
+          setConsulta({
+            error: esFalloDeRed(err)
+              ? "No pudimos comprobar tu inscripción. Cierra esta ventana y vuelve a pulsar «Inscribirme»."
+              : err.data?.detail || "No se pudo consultar tu registro. Inténtalo de nuevo.",
+          });
         }
       }
     }
@@ -233,7 +229,7 @@ function FormularioInscripcion({ evento, usuario, disparador, alCerrar, alComple
         ) : consulta.inscrito ? (
           <p className="aviso-info" role="status">Ya estás inscrito en este evento.</p>
         ) : consulta.asistente ? (
-          <p className="aviso-info">Ya tienes un registro como asistente. Utilizaremos tus datos existentes.</p>
+          <p className="aviso-info">Usaremos los datos de tu perfil para esta inscripción.</p>
         ) : !consulta.error && (
           <div className="campo-formulario">
             <label htmlFor={`${id}-programa`}>Programa académico</label>

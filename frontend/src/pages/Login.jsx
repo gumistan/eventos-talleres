@@ -3,12 +3,18 @@ import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useRef, useState } from "react";
 
+const erroresDeAcceso = {
+  "auth/popup-blocked": "Permite las ventanas emergentes para este sitio y vuelve a intentarlo.",
+  "auth/network-request-failed": "Revisa tu conexión y vuelve a intentar el inicio de sesión.",
+};
+
 function Login() {
   const { iniciarSesion } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [error, setError] = useState("");
+  const [cancelado, setCancelado] = useState(false);
   const [cargando, setCargando] = useState(false);
   const enviando = useRef(false);
 
@@ -17,14 +23,19 @@ function Login() {
     enviando.current = true;
     setCargando(true);
     setError("");
+    setCancelado(false);
 
     try {
       await iniciarSesion();
 
       const destino = location.state?.from || "/eventos";
       navigate(destino, { replace: true });
-    } catch {
-      setError("No fue posible iniciar sesión. Inténtalo nuevamente.");
+    } catch (err) {
+      if (err?.code === "auth/popup-closed-by-user") {
+        setCancelado(true);
+      } else {
+        setError(erroresDeAcceso[err?.code] || "No pudimos iniciar sesión con Google. Vuelve a intentarlo.");
+      }
     } finally {
       enviando.current = false;
       setCargando(false);
@@ -49,6 +60,9 @@ function Login() {
           {cargando ? "Ingresando…" : "Continuar con Google"}
         </button>
 
+        {cancelado && (
+          <p role="status" className="aviso-info">Inicio de sesión cancelado. Puedes volver a intentarlo cuando quieras.</p>
+        )}
         {error && (
           <p role="alert" className="aviso-error">{error}</p>
         )}

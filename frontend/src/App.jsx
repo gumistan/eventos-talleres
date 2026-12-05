@@ -189,7 +189,9 @@ function Inicio() {
             {eventos.length === 0 && (
               <div className="estado-pantalla eventos-vacios" data-estado="vacio">
                 <p role="status">
-                  {hayFiltros ? "No se encontraron eventos con esos filtros." : "No hay eventos disponibles."}
+                  {hayFiltros
+                    ? "No encontramos eventos que coincidan. Cambia la búsqueda o limpia los filtros."
+                    : "No hay eventos disponibles."}
                 </p>
                 {hayFiltros && (
                   <button type="button" className="boton-maqueta" onClick={limpiarFiltros}>Limpiar filtros</button>

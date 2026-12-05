@@ -67,8 +67,7 @@ function EditarEvento() {
           <FormularioEvento evento={consulta.evento} ruta={ruta} lista={lista} />
         ) : (
           <div role="alert" className="estado-pantalla" data-estado="error">
-            <h2>Este evento no es tuyo</h2>
-            <p>No tienes permiso para editar ni eliminar este evento.</p>
+            <h2>Solo quien creó el evento puede editarlo o eliminarlo.</h2>
           </div>
         )}
       </section>

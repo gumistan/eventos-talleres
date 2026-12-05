@@ -78,6 +78,10 @@ function CrearEvento() {
       if (!control.signal.aborted) navigate(lista);
     } catch (err) {
       if (control.signal.aborted) return;
+      if (err.status === 401) {
+        setErrores({ general: "Sal y vuelve a entrar con Google para crear el evento." });
+        return;
+      }
       const datos = err.data;
 
       if (datos && typeof datos === "object" && !Array.isArray(datos)) {
