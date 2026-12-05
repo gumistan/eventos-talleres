@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../services/api";
+import { mensajeErrorDeConsulta } from "../services/mensajes";
 
 async function obtenerTodos(endpoint, signal) {
   let siguiente = endpoint;
   const registros = [];
 
   while (siguiente) {
+    signal.throwIfAborted();
     const respuesta = await apiFetch(siguiente, { signal });
-    registros.push(...(respuesta.results || []));
+    if (!Array.isArray(respuesta?.results)) throw new Error("Respuesta sin resultados paginados.");
+    registros.push(...respuesta.results);
     if (respuesta.next) {
-      const url = new URL(respuesta.next, window.location.origin);
+      const url = new URL(respuesta.next, new URL(siguiente, window.location.origin));
       siguiente = url.pathname + url.search;
     } else {
       siguiente = null;
@@ -39,15 +42,17 @@ function ListaInscripciones() {
 
     async function cargarInscripciones() {
       try {
-        const asistente = await apiFetch("/api/asistentes/mi-asistente/", { signal });
-        const registros = await obtenerTodos(`/api/inscripciones/?asistente=${asistente.id}`, signal);
-        const listaEventos = await obtenerTodos("/api/eventos/", signal);
+        const perfil = await apiFetch("/api/yo/", { signal });
+        if (!Number.isInteger(perfil?.id)) throw new Error("Perfil sin identificador de usuario.");
+        const registros = await obtenerTodos("/api/inscripciones/", signal);
+        const propias = registros.filter(({ creado_por }) => creado_por === perfil.id);
+        const listaEventos = propias.length ? await obtenerTodos("/api/eventos/", signal) : [];
 
         if (signal.aborted) return;
-        setInscripciones(registros);
+        setInscripciones(propias);
         setEventos(listaEventos);
       } catch (err) {
-        if (!signal.aborted) setError(err.data?.detail || "Revisa tu conexión e inténtalo de nuevo.");
+        if (!signal.aborted) setError(mensajeErrorDeConsulta(err));
       } finally {
         if (!signal.aborted) setCargando(false);
       }
@@ -81,7 +86,8 @@ function ListaInscripciones() {
           </div>
         ) : inscripciones.length === 0 ? (
           <div className="panel-maqueta estado-pantalla" data-estado="vacio">
-            <h2>Todavía no tienes inscripciones</h2>
+            <h2>Aún no te has inscrito en ningún evento</h2>
+            <p>Cuando te inscribas en un evento o taller, podrás consultar aquí sus detalles y el estado de tu asistencia.</p>
             <Link to="/eventos" className="boton-maqueta boton-principal">Explorar eventos</Link>
           </div>
         ) : (

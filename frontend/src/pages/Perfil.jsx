@@ -2,8 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../services/api";
+import { buscarAsistente } from "../services/asistentes";
+import { mensajeErrorDeConsulta } from "../services/mensajes";
 import MisEventos from "../components/MisEventos";
 import { useAuth } from "../context/AuthContext";
+
+const perfilAusente = Symbol("perfil ausente");
+const detallePerfilAusente = "Aún no tienes un perfil de asistente con el correo de tu cuenta de Google.";
 
 function Perfil() {
   const { usuario } = useAuth();
@@ -16,6 +21,7 @@ function PerfilAsistente({ usuario }) {
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [creando, setCreando] = useState(false);
+  const [correoRegistrado, setCorreoRegistrado] = useState(false);
   const [editando, setEditando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -45,9 +51,32 @@ function PerfilAsistente({ usuario }) {
       try {
         const resultado = await apiFetch("/api/asistentes/mi-asistente/", {
           signal: control.signal,
+        }).catch((err) => {
+          if (err.status === 404 && err.data?.detail === detallePerfilAusente && usuario.email) {
+            return perfilAusente;
+          }
+          throw err;
         });
         if (control.signal.aborted) return;
 
+        if (resultado === perfilAusente) {
+          const perfilExistente = await buscarAsistente(usuario.email, control.signal);
+          if (control.signal.aborted) return;
+
+          setCorreoRegistrado(Boolean(perfilExistente));
+          setCreando(!perfilExistente);
+          if (!perfilExistente) {
+            setFormulario({
+              nombre: usuario.displayName || "",
+              correo: usuario.email,
+              programa: "",
+            });
+          }
+          return;
+        }
+
+        setCorreoRegistrado(false);
+        setCreando(false);
         setDatos(resultado);
         setFormulario({
           nombre: resultado.nombre || "",
@@ -56,17 +85,7 @@ function PerfilAsistente({ usuario }) {
         });
       } catch (err) {
         if (control.signal.aborted) return;
-
-        if (err.status === 404 && usuario.email) {
-          setFormulario({
-            nombre: usuario.displayName || "",
-            correo: usuario.email,
-            programa: "",
-          });
-          setCreando(true);
-        } else {
-          setError(err.data?.detail || "Revisa tu conexión e inténtalo de nuevo.");
-        }
+        setError(mensajeErrorDeConsulta(err));
       } finally {
         if (!control.signal.aborted) setCargando(false);
       }
@@ -135,6 +154,15 @@ function PerfilAsistente({ usuario }) {
         const mensajes = err.data?.[campo];
         if (mensajes) {
           campos[campo] = Array.isArray(mensajes) ? mensajes.join(" ") : mensajes;
+        }
+      }
+      if (creando && err.status === 400 && campos.correo && Object.keys(err.data).length === 1) {
+        const perfilExistente = await buscarAsistente(usuario.email, control.signal).catch(() => null);
+        if (control.signal.aborted) return;
+        if (perfilExistente) {
+          setCorreoRegistrado(true);
+          setCreando(false);
+          return;
         }
       }
       setErroresCampos(campos);
@@ -228,8 +256,17 @@ function PerfilAsistente({ usuario }) {
           </p>
         )}
 
-        {creando || editando ? (
+        {correoRegistrado ? (
+          <div className="estado-pantalla">
+            <p role="status">
+              Tu correo ya está asociado a un perfil de asistente. Puedes consultar las inscripciones
+              que creaste. Si necesitas actualizar ese perfil, contacta al equipo organizador.
+            </p>
+            <Link className="boton-maqueta" to="/mis-inscripciones">Ver mis inscripciones</Link>
+          </div>
+        ) : creando || editando ? (
           <form onSubmit={guardarCambios} className="formulario-maqueta" aria-busy={guardando}>
+            {creando && <p>Confirma tu nombre y agrega tu programa académico para crear tu perfil.</p>}
             <div className="campo-formulario">
               <label htmlFor="perfil-nombre">
                 Nombre completo
