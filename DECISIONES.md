@@ -18,4 +18,4 @@ Tratamos como privados `FIREBASE_SERVICE_ACCOUNT`, `SECRET_KEY`, `DATABASE_URL` 
 
 Hicimos pública la consulta de inscritos y corregimos la acción que daba al creador del evento el permiso de marcar asistencia. Activamos la comprobación de revocación y distinguimos las credenciales rechazadas de los fallos del proveedor (`503`). También corregimos la validación que permitía inscribir a otra persona en un evento pasado al cambiar solo el asistente.
 
-Probamos localmente permisos y validaciones, y simulamos las respuestas de Firebase. Guardamos las tres capturas de Render. Nos queda comprobar el flujo completo en el despliegue con dos cuentas reales de Google.
+Probamos los permisos y las validaciones en bases locales de SQLite y PostgreSQL. Para las pruebas de autenticación, simulamos las respuestas de Firebase. En Render, documentamos el `401` de un POST sin token, el `201` al crear el evento `13` y el `403` que rechazó una edición de ese mismo evento por falta de permiso.
